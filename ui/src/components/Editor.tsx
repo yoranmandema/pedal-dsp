@@ -1,7 +1,6 @@
 import type { JSX } from "preact";
 import { Knob } from "./Knob";
 import { LooperEditor } from "./LooperEditor";
-import { SmartNoiseGateEditor } from "./SmartNoiseGateEditor";
 import { catStyle } from "../theme";
 import { selected, setBypass, setParam, setGraphicEqBand, state, addBlockFor } from "../state";
 import { useState } from "preact/hooks";
@@ -13,6 +12,7 @@ import { MultibandCompressorEditor } from "./MultibandCompressorEditor";
 import { ParametricEQ } from "./ParametricEQ";
 import { MultibandCompressorPanel } from "./MultibandCompressorPanel";
 import { GainStagingBlock } from "./GainStagingBlock";
+import { SmartNoiseGateEditor } from "./SmartNoiseGateEditor";
 
 /** Format a parameter value with the unit the engine declares. */
 function formatParam(p: ParamSpec, v: number): string {
@@ -217,7 +217,9 @@ export function Editor() {
   };
 
   let body: JSX.Element;
-  if (spec?.name === "Multiband Compressor") {
+  if (spec?.name === "Smart Noise Gate") {
+    body = <SmartNoiseGateEditor channel={sel.channel} block={block} onChange={(id, v) => void setParam(sel.channel, sel.block, id, v)} />;
+  } else if (spec?.name === "Multiband Compressor") {
     body = <MultibandCompressorEditor channel={sel.channel} block={block} spec={spec} />;
   } else {
     body = (
