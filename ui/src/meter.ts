@@ -12,7 +12,7 @@
 /**
  * One band's meter values as produced by the engine (extended `Meters`, see
  * docs/design/multiband-compressor.md §7): `gr_db` is the peak gain reduction
- * of the band (dB, negative = reduction), `out_db` the peak output level (dBFS).
+ * of the band (dB, **positive** = reduction), `out_db` the peak output level (dBFS).
  */
 export interface MultibandMeter {
   band: string;
