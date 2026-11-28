@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Format } from "../params";
 import { grDbToPercent, smoothPeak, type MultibandMeter } from "../meter";
+import "./multiband-meter.css";
 
 /**
  * One per-band gain-reduction meter.
