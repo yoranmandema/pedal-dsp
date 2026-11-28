@@ -41,6 +41,15 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
     }
 }
 
+/// Helper: accept the engine's control-pipe connection, signal both ends,
+/// and drop the stream so the engine sees EOF on its read half.
+fn accept_and_close_control_pipe(listener: &UnixListener) -> std::io::Result<()> {
+    let (stream, _addr) = listener.accept()?;
+    stream.shutdown(std::net::Shutdown::Both).ok();
+    drop(stream);
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // 1. Single instance: `stop()` starts the teardown; `run()` finishes it.
 // ---------------------------------------------------------------------------
@@ -103,21 +112,17 @@ async fn stale_engine_cannot_take_a_port() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Parent death: closing the control pipe makes the engine tear down and
-//    exit 0 (the same path the shell uses on window close).
+/// Parent death: closing the control pipe makes the engine tear down and
+/// exit 0 (the same path the shell uses on window close).
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-// Hangs on GitHub's Linux runners (engine never sees the control-pipe EOF), which
-// stalled CI for 6 h per run. Runs on macOS; a kanban card tracks the Linux fix.
-#[cfg_attr(target_os = "linux", ignore = "hangs on Linux CI; see kanban card")]
 async fn parent_death_stops_the_engine() {
     let control_path = std::env::temp_dir().join(format!(
         "t_9e90c111_control_{}",
         std::process::id()
     ));
     let listener = UnixListener::bind(&control_path).expect("control pipe");
-    let cleanup = || std::fs::remove_file(&control_path);
 
     // The stderr file must not live on the control-pipe socket path above.
     let stderr_path = std::env::temp_dir().join(format!(
@@ -129,7 +134,6 @@ async fn parent_death_stops_the_engine() {
             .as_millis()
     ));
     let stderr_file = std::fs::File::create(&stderr_path).expect("stderr file");
-    let cleanup_stderr = || { let _ = std::fs::remove_file(&stderr_path); };
     let mut cmd = Command::new(engine_bin());
     cmd.arg("--headless")
         .arg("--port")
@@ -140,26 +144,31 @@ async fn parent_death_stops_the_engine() {
         .arg(&control_path)
         .stdout(Stdio::piped())
         .stderr(Stdio::from(stderr_file));
-    let mut child = cmd.spawn().expect("spawn engine");
+    let child = cmd.spawn().expect("spawn engine");
 
     // The engine is a client of the control pipe; the test is the listener
-    // (the shell's side). Accept once, then close the socket: EOF -> teardown.
-    eprintln!("PT: before accept");
-    let (_socket, _addr) = listener.accept().expect("engine connected");
-    eprintln!("PT: accepted control socket");
-    drop(_socket);
-    let out = child.wait_with_output().expect("wait");
-    eprintln!("PT: child exited {:?}", out.status);
-    eprintln!("PARENT_DEATH_TEST: child exited with {:?}, stderr:", out.status);
-    eprintln!("{}", String::from_utf8_lossy(&out.stderr));
+    // (the shell's side). Accept the connection and signal shutdown so the
+    // engine sees a clean EOF on its read half (same pattern used by the
+    // `engine_wait_stops_the_engine_cleanly` test).  On Linux a bare `drop()`
+    // does not always trigger EOF, so we call `shutdown(Shutdown::Both)` first.
+    accept_and_close_control_pipe(&listener).expect("accept and close control pipe");
+
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        tokio::task::spawn_blocking(move || child.wait_with_output()),
+    )
+    .await
+    .expect("child should exit within timeout")
+    .expect("spawn_blocking should not panic")
+    .expect("child wait_with_output should not fail");
     assert!(out.status.success(), "engine should exit 0 after parent death");
-    let err = std::fs::read_to_string(&stderr_path)
-        .expect("stderr file should be readable");
-    assert!(err.contains("control pipe")
-        || err.contains("closed")
-        || err.contains("EOF"), "expected the control-pipe teardown path: {err}");
-    cleanup();
-    cleanup_stderr();
+    let err = std::fs::read_to_string(&stderr_path).expect("stderr file should be readable");
+    assert!(
+        err.contains("control pipe") || err.contains("closed") || err.contains("EOF"),
+        "expected the control-pipe teardown path: {err}"
+    );
+    let _ = std::fs::remove_file(&control_path);
+    let _ = std::fs::remove_file(&stderr_path);
 }
 
 // ---------------------------------------------------------------------------
