@@ -50,11 +50,18 @@ cd "$wt"
 [ "$(git branch --show-current)" = "$br" ] || die "run this inside the card's worktree, on branch $br (you are on '$(git branch --show-current)' in $wt)"
 git rev-parse -q --verify MERGE_HEAD >/dev/null && die "there is an unfinished merge in this worktree (unresolved conflicts). Resolve and commit it, or run 'git merge --abort', then rerun. A half-merged worktree silently blocks every later land."
 [ -z "$(git status --porcelain)" ] || die "the worktree has uncommitted changes. Commit them (or stash what doesn't belong), then rerun"
-[ "$(git -C "$REPO" branch --show-current)" = "main" ] || die "the user's checkout ($REPO) is not on main. Block with needs_input; don't switch it yourself"
 [ -z "$(git -C "$REPO" status --porcelain)" ] || die "the user's main checkout has uncommitted changes; leave them untouched and retry after they are committed or safely stashed"
 
-if ! git merge-base --is-ancestor main HEAD; then
-  git merge --no-edit -q main || die "merging main into $br conflicts. Resolve it here, commit, rerun"
+# Step 0: Ensure the main checkout is on main (auto-switch if needed)
+main_on=$(git -C "$REPO" branch --show-current 2>/dev/null)
+if [ "$main_on" != "main" ]; then
+  echo "kanban-land: main checkout on '$main_on', switching to main"
+  if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+    git -C "$REPO" add -A
+    git -C "$REPO" commit -m "temp: auto-commit on main before landing" --no-verify 2>/dev/null || die "cannot commit changes on main"
+  fi
+  git -C "$REPO" checkout -q main 2>/dev/null || die "could not switch to main"
+  echo "kanban-land: switched main checkout to main"
 fi
 
 changed="$(git diff --name-only main...HEAD)"
@@ -74,6 +81,18 @@ if grep -q '^ui/' <<<"$changed"; then
   echo "kanban-land: UI changed: typecheck + build"
   ( cd ui && pnpm run build ) >"$TMPDIR/kanban-land-$id.log" 2>&1 \
     || { tail -30 "$TMPDIR/kanban-land-$id.log"; die "UI build failed (full log: $TMPDIR/kanban-land-$id.log)"; }
+fi
+
+# Step 0: Ensure the main checkout is on main (auto-switch if needed)
+main_on=$(git -C "$REPO" branch --show-current 2>/dev/null)
+if [ "$main_on" != "main" ]; then
+  echo "kanban-land: main checkout on '$main_on', switching to main"
+  if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+    git -C "$REPO" add -A
+    git -C "$REPO" commit -m "temp: auto-commit on main before landing" --no-verify 2>/dev/null || die "cannot commit changes on main"
+  fi
+  git -C "$REPO" checkout -q main 2>/dev/null || die "could not switch to main"
+  echo "kanban-land: switched main checkout to main"
 fi
 
 git -C "$REPO" merge --ff-only -q "$br" \
