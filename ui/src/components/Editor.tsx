@@ -11,6 +11,7 @@ import { GraphicEqEditor } from "./GraphicEqEditor";
 import { MultibandCompressorEditor } from "./MultibandCompressorEditor";
 import { ParametricEQ } from "./ParametricEQ";
 import { MultibandCompressorPanel } from "./MultibandCompressorPanel";
+import { blockTheme } from "../themes";
 
 /** Format a parameter value with the unit the engine declares. */
 function formatParam(p: ParamSpec, v: number): string {
@@ -170,6 +171,26 @@ export function Editor() {
   const knobs = params.filter((p) => p.kind !== "choice");
   const choices = params.filter((p) => p.kind === "choice");
 
+  // Block theme palette — applied as CSS vars on the footer for amp blocks.
+  const bt = spec && blockTheme(block.type, spec.category);
+  const blockStyle: JSX.CSSProperties | undefined = bt
+    ? {
+        "--block-base": bt.palette.base,
+        "--block-surface": bt.palette.surface,
+        "--block-bg": bt.palette.bg,
+        "--block-line": bt.palette.line,
+        "--block-line-soft": bt.palette.lineSoft,
+        "--block-line-hi": bt.palette.lineHi,
+        "--block-accent": bt.palette.accent,
+        "--block-accent-soft": bt.palette.accentSoft,
+        "--block-text": bt.palette.text,
+        "--block-text-muted": bt.palette.textMuted,
+        "--block-control": bt.palette.control,
+        "--block-control-off": bt.palette.controlOff,
+        "--block-h": "268",
+      }
+    : undefined;
+
   const [sweepGate, setSweepGate] = useState(0);
 
   /** The footswitch and expression drive the block's sweep gate. The engine
@@ -248,7 +269,8 @@ export function Editor() {
 }
   return (
     <footer
-      class="editor relative row-start-3 col-start-1 grid grid-cols-[minmax(0,var(--ui-id-w))_minmax(0,1fr)] items-center gap-3 border-t border-line bg-linear-to-b from-[#1a1b21] to-[#14151a] p-4 min-h-0 max-h-[62vh] portrait:max-h-[32vh] overflow-y-auto overscroll-contain desk:h-[var(--ui-bar)] desk:min-h-[var(--ui-bar)] desk:max-h-none desk:overflow-visible phone:grid-cols-1 phone:items-start"
+      class="editor block-frame relative row-start-3 col-start-1 grid grid-cols-[minmax(0,var(--ui-id-w))_minmax(0,1fr)] items-center gap-3 border-t border-line p-4 min-h-0 max-h-[62vh] portrait:max-h-[32vh] overflow-y-auto overscroll-contain desk:h-[var(--ui-bar)] desk:min-h-[var(--ui-bar)] desk:max-h-none desk:overflow-visible phone:grid-cols-1 phone:items-start"
+      style={blockStyle}
     >
       {sel.block ? body : (
         <div class={`${emptyNote} editor-empty emptyNote`}>Select a block in the chain to edit it.</div>
