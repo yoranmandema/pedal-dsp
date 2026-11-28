@@ -1,6 +1,12 @@
 // Block theme registry — types, palettes, lookup and fallback.
 
 import type { Category } from "./protocol";
+import artwork from "./assets/artwork/amp-faceplate.svg?raw";
+
+// Base64-encode the inline SVG for use as a data URL in the theme.
+const ampArtworkUrl =
+  "data:image/svg+xml;base64," +
+  btoa(unescape(encodeURIComponent(artwork)));
 
 // --- Types -------------------------------------------------------------------
 
@@ -156,7 +162,7 @@ export function paletteFromHex(baseHex: string, _material: Material): BlockPalet
 
 // --- Registry entries --------------------------------------------------------
 
-const ENTRIES: [string, Category, BlockPalette, Material, Record<string, BlockAnchor>?][] = [
+const ENTRIES: [string, Category, BlockPalette, Material, Record<string, BlockAnchor>?, string?][] = [
   [
     "amp.basic",
     "Modelling",
@@ -177,6 +183,7 @@ const ENTRIES: [string, Category, BlockPalette, Material, Record<string, BlockAn
       treble: { x: 83, y: 74 },
       level: { x: 50, y: 88, anchor: "bottom-right" },
     },
+    ampArtworkUrl,
   ],
   [
     "distortion.stompbox",
@@ -351,9 +358,10 @@ const ENTRIES: [string, Category, BlockPalette, Material, Record<string, BlockAn
 
 // --- Registry class ----------------------------------------------------------
 
-function makeTheme(category: Category, palette: BlockPalette, material: Material, anchors?: Record<string, BlockAnchor>): BlockTheme {
+function makeTheme(category: Category, palette: BlockPalette, material: Material, anchors?: Record<string, BlockAnchor>, artwork?: string): BlockTheme {
   return {
     palette,
+    artwork,
     anchors,
     vars: {
       [BlockVar.hue]: `--block-${categoryHue(category)}`,
@@ -368,9 +376,9 @@ export class ThemeRegistry implements BlockThemeRegistry {
   private _map = new Map<string, BlockTheme>();
   private _categories = new Map<Category, BlockTheme>();
 
-  constructor(entries?: [string, Category, BlockPalette, Material, Record<string, BlockAnchor>?][]) {
-    for (const [type, category, palette, material, anchors] of entries ?? ENTRIES) {
-      const theme = makeTheme(category, palette, material, anchors);
+  constructor(entries?: [string, Category, BlockPalette, Material, Record<string, BlockAnchor>?, string?][]) {
+    for (const [type, category, palette, material, anchors, artwork] of entries ?? ENTRIES) {
+      const theme = makeTheme(category, palette, material, anchors, artwork);
       this._map.set(type, theme);
       if (!this._categories.has(category)) {
         this._categories.set(category, theme);
