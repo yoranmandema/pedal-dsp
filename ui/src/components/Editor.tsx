@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { Knob } from "./Knob";
 import { LooperEditor } from "./LooperEditor";
+import { FuzzEditor } from "./FuzzEditor";
 import { catStyle } from "../theme";
 import { selected, setBypass, setParam, setGraphicEqBand, state, addBlockFor } from "../state";
 import { useState } from "preact/hooks";
@@ -188,6 +189,9 @@ export function Editor() {
 
   if (block.type === "time.looper") {
     return <LooperEditor />;
+  }
+  if (block.type === "fuzz.fuzz") {
+    return <FuzzEditor channel={sel.channel} block={block} spec={spec} />;
   }
 
   const resetAll = (): void => {
