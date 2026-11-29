@@ -26,6 +26,25 @@ const PRESET: &str = r#"{
   ]
 }"#;
 
+/// A rig with multiple nodes and parameters for index-based tests.
+/// Blocks: dist.overdrive (drive, level) + mod.nn_de_age (mix, strength).
+/// Executor order: 0=dist→drive, 1=dist→level, 2=nn_de_age→mix, 3=nn_de_age→strength
+const PRESET_MULTI: &str = r#"
+{
+  "name": "Multi-param rig",
+  "nodes": [
+    { "id": "in", "block": "io.input" },
+    { "id": "dist", "block": "dist.overdrive", "params": { "drive": 3.5 } },
+    { "id": "nn", "block": "mod.nn_de_age", "params": { "mix": 50.0 } },
+    { "id": "out", "block": "io.output" }
+  ],
+  "edges": [
+    { "from": ["in", "out"], "to": ["dist", "in"] },
+    { "from": ["dist", "out"], "to": ["nn", "in"] },
+    { "from": ["nn", "out"], "to": ["out", "in"] }
+  ]
+}"#;
+
 extern "C" {
     fn pedal_core_new(sample_rate: f32, max_block: u32) -> *mut c_void;
     fn pedal_core_free(core: *mut c_void);
@@ -77,6 +96,16 @@ extern "C" {
         cb: Option<unsafe extern "C" fn(*mut c_void, *const c_char, f32)>,
         userdata: *mut c_void,
     );
+    fn pedal_core_get_param_count(core: *const c_void) -> i32;
+    fn pedal_core_get_param_path(
+        core: *mut c_void,
+        idx: i32,
+        out_node: *mut c_char,
+        out_param: *mut c_char,
+        node_buf_size: usize,
+        param_buf_size: usize,
+    ) -> i32;
+    fn pedal_core_set_param_by_index(core: *mut c_void, idx: i32, norm: f32) -> i32;
 }
 
 /// A 220 Hz sine, the same signal the Python reference uses.
@@ -350,4 +379,158 @@ fn errors_are_reported_not_panics() {
         unsafe { pedal_core_last_error(std::ptr::null()) }.is_null(),
         false
     );
+}
+
+/// Test dynamic parameter indexing: count, path resolution, and set-by-index.
+#[test]
+fn dynamic_param_indexing() {
+    let core = unsafe { pedal_core_new(SR, BLOCK) };
+    let json = CString::new(PRESET_MULTI).unwrap();
+    assert_eq!(unsafe { pedal_core_load_preset(core, json.as_ptr()) }, 0);
+
+    // 1. Verify count: io.input has 1 param, dist has 2 params, nn has 2 params = 5 total
+    let count = unsafe { pedal_core_get_param_count(core) };
+    assert_eq!(count, 5, "expected 5 parameters across io.input + dist + nn_de_age");
+
+    // 2. Verify first param path (index 0 = io.input → gain)
+    let mut node_buf = vec![0u8; 64];
+    let mut param_buf = vec![0u8; 64];
+    let rc = unsafe {
+        pedal_core_get_param_path(
+            core,
+            0,
+            node_buf.as_mut_ptr() as *mut c_char,
+            param_buf.as_mut_ptr() as *mut c_char,
+            node_buf.len(),
+            param_buf.len(),
+        )
+    };
+    assert_eq!(rc, 0, "param 0 path query succeeded");
+    let node_str = unsafe { CStr::from_ptr(node_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    let param_str = unsafe { CStr::from_ptr(param_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(node_str, "in", "first param belongs to node 'in'");
+    assert_eq!(param_str, "gain", "first param is 'gain'");
+
+    // 3. Verify param 3 path (index 3 = nn → mix)
+    let rc = unsafe {
+        pedal_core_get_param_path(
+            core,
+            3,
+            node_buf.as_mut_ptr() as *mut c_char,
+            param_buf.as_mut_ptr() as *mut c_char,
+            node_buf.len(),
+            param_buf.len(),
+        )
+    };
+    assert_eq!(rc, 0, "param 3 path query succeeded");
+    let node_str = unsafe { CStr::from_ptr(node_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    let param_str = unsafe { CStr::from_ptr(param_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(node_str, "nn", "param 3 belongs to node 'nn'");
+    assert_eq!(param_str, "mix", "param 3 is 'mix'");
+
+    // 4. Out-of-range index returns error (5 is out of range, 4 is nn → strength)
+    let rc = unsafe {
+        pedal_core_get_param_path(
+            core,
+            5,
+            node_buf.as_mut_ptr() as *mut c_char,
+            param_buf.as_mut_ptr() as *mut c_char,
+            node_buf.len(),
+            param_buf.len(),
+        )
+    };
+    assert_eq!(rc, -1, "index 5 is out of range");
+
+    // 5. Set param by index works: set index 2 (dist → level) to 0.5
+    let rc = unsafe { pedal_core_set_param_by_index(core, 2, 0.5) };
+    assert_eq!(rc, 0, "set index 2 succeeded");
+
+    // Verify the value persisted via the node/param getter
+    let mut norm = 0.0f32;
+    let level_node = CString::new("dist").unwrap();
+    let level_param = CString::new("level").unwrap();
+    let rc = unsafe {
+        pedal_core_get_param_norm(
+            core,
+            level_node.as_ptr(),
+            level_param.as_ptr(),
+            &mut norm,
+        )
+    };
+    assert_eq!(rc, 0);
+    assert!(
+        (norm - 0.5).abs() < 1e-6,
+        "index 1 maps to dist/level, expected norm 0.5 got {norm}"
+    );
+
+    // 6. Negative index is out of range (cast to large usize)
+    // i32::MIN as usize = 9223372036854775808, which exceeds param_paths.len()
+    let rc = unsafe { pedal_core_set_param_by_index(core, -1, 0.5) };
+    assert_eq!(rc, -1, "negative index is out of range");
+
+    // 7. No preset loaded: count is 0
+    unsafe { pedal_core_free(core) };
+    let core = unsafe { pedal_core_new(SR, BLOCK) };
+    assert_eq!(unsafe { pedal_core_get_param_count(core) }, 0, "no preset → count 0");
+
+    // 8. PRESET has 7 params: in(gain) + amp(voice, gain, bass, mid, treble, level)
+    let json = CString::new(PRESET).unwrap();
+    assert_eq!(unsafe { pedal_core_load_preset(core, json.as_ptr()) }, 0);
+    assert_eq!(unsafe { pedal_core_get_param_count(core) }, 7, "preset has 7 params");
+
+    // Verify first param: in → gain
+    let rc = unsafe {
+        pedal_core_get_param_path(
+            core,
+            0,
+            node_buf.as_mut_ptr() as *mut c_char,
+            param_buf.as_mut_ptr() as *mut c_char,
+            node_buf.len(),
+            param_buf.len(),
+        )
+    };
+    assert_eq!(rc, 0);
+    let node_str = unsafe { CStr::from_ptr(node_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    let param_str = unsafe { CStr::from_ptr(param_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(node_str, "in", "first param belongs to node 'in'");
+    assert_eq!(param_str, "gain", "first param is 'gain'");
+
+    // Verify last param: amp → level
+    let rc = unsafe {
+        pedal_core_get_param_path(
+            core,
+            6,
+            node_buf.as_mut_ptr() as *mut c_char,
+            param_buf.as_mut_ptr() as *mut c_char,
+            node_buf.len(),
+            param_buf.len(),
+        )
+    };
+    assert_eq!(rc, 0);
+    let node_str = unsafe { CStr::from_ptr(node_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    let param_str = unsafe { CStr::from_ptr(param_buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(node_str, "amp", "last param belongs to node 'amp'");
+    assert_eq!(param_str, "level", "last param is 'level'");
+
+    // 9. set_param_by_index: set the amp voice param via index 1
+    let rc = unsafe { pedal_core_set_param_by_index(core, 1, 0.5) };
+    assert_eq!(rc, 0, "set index 1 with preset succeeded");
+
+    unsafe { pedal_core_free(core) };
 }

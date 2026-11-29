@@ -513,3 +513,87 @@ pub extern "C" fn pedal_core_foreach_param(
         }
     }
 }
+
+/// Return the total number of parameters across all nodes.
+///
+/// Returns 0 if no preset is loaded.
+#[no_mangle]
+pub extern "C" fn pedal_core_get_param_count(core: *const PedalCore) -> i32 {
+    let Some(core) = (unsafe { core.as_ref() }) else {
+        return 0;
+    };
+    core.executor.as_ref().map_or(0, |ex| ex.param_count() as i32)
+}
+
+/// Resolve a flat parameter index to its node and param id.
+///
+/// Writes the identifiers into the caller-supplied buffers. Returns
+/// `PEDAL_OK` on success, `PEDAL_ERR` if the index is out of range or no
+/// preset is loaded. The node and param buffers must each be at least
+/// `node_buf_size` / `param_buf_size` bytes; a value of 0 skips writing.
+#[no_mangle]
+pub extern "C" fn pedal_core_get_param_path(
+    core: *mut PedalCore,
+    idx: i32,
+    out_node: *mut c_char,
+    out_param: *mut c_char,
+    node_buf_size: usize,
+    param_buf_size: usize,
+) -> i32 {
+    let Some(core) = (unsafe { core_mut(core) }) else {
+        return PEDAL_ERR;
+    };
+    let Some(executor) = core.executor.as_ref() else {
+        return PEDAL_ERR;
+    };
+    let idx = idx as usize;
+    let Some((node, param)) = executor.param_path(idx) else {
+        core.set_error("param index out of range");
+        return PEDAL_ERR;
+    };
+    if node_buf_size > 0 && !out_node.is_null() {
+        let bytes = node.as_bytes();
+        let len = bytes.len().min(node_buf_size.saturating_sub(1));
+        if len > 0 {
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_node as *mut u8, len) };
+            unsafe { *out_node.add(len) = 0 };
+        } else {
+            unsafe { *out_node = 0 };
+        }
+    }
+    if param_buf_size > 0 && !out_param.is_null() {
+        let bytes = param.as_bytes();
+        let len = bytes.len().min(param_buf_size.saturating_sub(1));
+        if len > 0 {
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_param as *mut u8, len) };
+            unsafe { *out_param.add(len) = 0 };
+        } else {
+            unsafe { *out_param = 0 };
+        }
+    }
+    PEDAL_OK
+}
+
+/// Set a parameter by its flat index to a normalised value.
+///
+/// Returns `PEDAL_OK` on success, `PEDAL_ERR` if the index is out of range
+/// or no preset is loaded.
+#[no_mangle]
+pub extern "C" fn pedal_core_set_param_by_index(
+    core: *mut PedalCore,
+    idx: i32,
+    norm: f32,
+) -> i32 {
+    let Some(core) = (unsafe { core_mut(core) }) else {
+        return PEDAL_ERR;
+    };
+    let Some(executor) = core.executor.as_mut() else {
+        return PEDAL_ERR;
+    };
+    if executor.set_param_by_index(idx as usize, norm) {
+        PEDAL_OK
+    } else {
+        core.set_error("param index out of range");
+        PEDAL_ERR
+    }
+}
