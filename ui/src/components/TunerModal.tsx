@@ -56,7 +56,7 @@ export function TunerModal() {
 
   return (
     <div
-      class={`${modalBackdrop} modalBackdrop`}
+      class={`${modalBackdrop} fixed inset-0 z-50 grid place-items-center`}
       onClick={() => (tunerOpen.value = false)}
     >
       <div
