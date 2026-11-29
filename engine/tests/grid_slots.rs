@@ -154,15 +154,29 @@ fn place_block_prunes_same_channel_routing() {
 
 #[test]
 fn place_block_prunes_earlier_col_split() {
+    // Two routings exist:
+    //   dist1(ch1:col2) -> eq1(ch2:col5)  valid (5 > 2)
+    //   dist2(ch1:col4) -> eq2(ch2:col6)  valid (6 > 4)
+    // Move dist2 to ch2 col 3 — now both in ch2, so the dist2->eq2 routing is pruned.
+    // The dist1->eq1 routing (cross-channels, dest col 5 > source col 2) stays.
     let mut rig = Rig::new("test");
-    rig.add_block_as("ch1", "basic.dist", "Dist", [0.0, 0.0], Some(3)).unwrap();
-    rig.add_block_as("ch2", "basic.eq", "Eq", [0.0, 0.0], Some(2)).unwrap();
-    // dist(ch1:col3) -> eq(ch2:col2) would fail the later-slot rule, but
-    // this test checks that a *previous* routing is pruned when we move the
-    // source to a *later* col that makes dest col <= source col.
-    // Actually the initial routing dist:col3 -> eq:col2 is already invalid
-    // (2 <= 3), so it should be pruned on create. Let's create it first,
-    // then move dist to col 5 to test pruning.
+    rig.add_block_as("ch1", "basic.dist", "Dist1", [0.0, 0.0], Some(2)).unwrap();
+    rig.add_block_as("ch1", "basic.dist", "Dist2", [0.0, 0.0], Some(4)).unwrap();
+    rig.add_block_as("ch2", "basic.eq", "Eq1", [0.0, 0.0], Some(5)).unwrap();
+    rig.add_block_as("ch2", "basic.eq", "Eq2", [0.0, 0.0], Some(6)).unwrap();
+    rig.create_routing(
+        &RoutingEndpoint::new("ch1", "dist1"),
+        &RoutingEndpoint::new("ch2", "eq1"),
+    ).unwrap();
+    rig.create_routing(
+        &RoutingEndpoint::new("ch1", "dist2"),
+        &RoutingEndpoint::new("ch2", "eq2"),
+    ).unwrap();
+    assert_eq!(rig.routings.len(), 2);
+    // Move Dist2 to ch2 col 3 (same channel as Eq2, so routing pruned).
+    rig.place_block("ch1", "dist2", "ch2", 3).unwrap();
+    assert_eq!(rig.routings.len(), 1);
+    assert_eq!(rig.routings[0].source.block, "dist1");
 }
 
 #[test]
@@ -345,8 +359,12 @@ fn move_block_prunes_routing() {
 fn create_routing_self_refused() {
     let mut rig = Rig::new("test");
     rig.add_block_as("ch1", "basic.dist", "Dist", [0.0, 0.0], Some(0)).unwrap();
-    rig.add_block_as("ch2", "basic.dist2", "Dist", [0.0, 0.0], Some(1)).unwrap();
-    // Different blocks, so this shouldn't be self-refused.
+    // Attempt to route "dist" to itself — rejected by the self-check.
+    let err = rig.create_routing(
+        &RoutingEndpoint::new("ch1", "dist"),
+        &RoutingEndpoint::new("ch1", "dist"),
+    ).unwrap_err();
+    assert_eq!(err, "'dist' cannot route to itself");
 }
 
 #[test]
