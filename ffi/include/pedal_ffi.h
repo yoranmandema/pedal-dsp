@@ -41,7 +41,8 @@ int pedal_core_load_preset_file(PedalCore *core, const char *path);
 int pedal_core_set_sample_rate(PedalCore *core, float sample_rate);
 
 /* Parameters. `*_norm` take and return 0..1; `*_real` take and return the
- * parameter's own unit (dB, Hz, ms, ...), denormalised by the block spec. */
+ * parameter's own unit (dB, Hz, ms, ...), denormalised by the block spec.
+ * Parameters are addressed either by (node, param_id) or by flat index. */
 int pedal_core_set_param_norm(PedalCore *core, const char *node,
                               const char *param, float norm);
 int pedal_core_set_param_real(PedalCore *core, const char *node,
@@ -50,6 +51,15 @@ int pedal_core_get_param_norm(PedalCore *core, const char *node,
                               const char *param, float *out);
 int pedal_core_get_param_real(PedalCore *core, const char *node,
                               const char *param, float *out);
+
+/* Dynamic parameter indexing — index is a flat 0-based ordinal across all nodes
+ * in executor order. */
+#include <stddef.h>
+int32_t pedal_core_get_param_count(const PedalCore *core);
+int pedal_core_get_param_path(PedalCore *core, int32_t idx,
+                              char *out_node, char *out_param,
+                              size_t node_buf_size, size_t param_buf_size);
+int pedal_core_set_param_by_index(PedalCore *core, int32_t idx, float norm);
 
 /* Bypass a node: its first input is copied to every output. */
 int pedal_core_set_bypass(PedalCore *core, const char *node, int on);
