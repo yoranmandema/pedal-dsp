@@ -17,7 +17,7 @@
 
 use crate::reverb::Reverb48kMono;
 use crate::{
-    Biquad, BiquadKind, DcBlocker, EnvelopeFollower, FeedbackDelay, PitchMode, Shaper, ShaperKind,
+    Biquad, BiquadKind, DcBlocker, EnvelopeFollower, FeedbackDelay, LinearChain, PitchMode, Shaper, ShaperKind,
 };
 
 /// Maximum delay line length in samples.
@@ -61,6 +61,9 @@ pub struct EffectChain {
     // Dynamics (envelope follower drives an optional auto-gain)
     follower: EnvelopeFollower,
 
+    // Linear control chain (de-aging EQ + transient shaping)
+    linear: LinearChain,
+
     // ---- parameters (written by the control loop) ----
     /// Distortion drive, 0.1 .. 20
     pub drive: f32,
@@ -94,6 +97,10 @@ pub struct EffectChain {
     pub reverb_mix: f32,
     /// Effect bypass
     pub enabled: bool,
+    /// Linear control chain enabled (de-aging path).
+    pub linear_enabled: bool,
+    /// Linear chain wet/dry mix: 0 = dry (bypass), 1 = full linear chain.
+    pub linear_mix: f32,
 }
 
 impl EffectChain {
@@ -108,6 +115,7 @@ impl EffectChain {
             delay: FeedbackDelay::new(sample_rate, 250.0),
             reverb: Reverb48kMono::new_48k(),
             follower: EnvelopeFollower::new(2.0, 50.0, sample_rate),
+            linear: LinearChain::default(),
             drive: 3.0,
             distortion_level: 0.8,
             distortion_mix: 1.0,
@@ -124,6 +132,8 @@ impl EffectChain {
             jitter: 0.0,
             reverb_mix: 0.0,
             enabled: true,
+            linear_enabled: false,
+            linear_mix: 0.0,
         };
         chain.apply_static_params();
         chain
@@ -193,6 +203,10 @@ impl EffectChain {
         // Reverb
         let x = self.reverb.process(x);
 
+        // Linear control chain (de-aging EQ + transient shaping)
+        let x_linear = self.linear.process(x);
+        let x = crate::util::mix(x, x_linear, self.linear_mix);
+
         // Output DC removal + master level
         let x = self.dc_out.process(x) * self.level;
 
@@ -223,6 +237,7 @@ impl EffectChain {
         self.delay.clear();
         self.reverb.clear();
         self.follower.reset();
+        self.linear.reset();
     }
 }
 
