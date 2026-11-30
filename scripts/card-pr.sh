@@ -3,6 +3,7 @@
 #
 #   scripts/card-pr.sh open  <card-id> "<title>"   push the branch, open (or reuse) its PR into main
 #   scripts/card-pr.sh merge <card-id>             reviewer: approve + squash auto-merge, wait for result
+#                                                  prints MERGED | CHECKS-FAILED (exit 4) | TIMEOUT (5) | CONFLICTS (6)
 #   scripts/card-pr.sh status <card-id>            print PR url, state, checks
 #
 # Identities: `open` runs as the dev bot, `merge` as the review bot (GitHub does not
@@ -36,13 +37,22 @@ case "$cmd" in
     echo "$url" ;;
   merge)
     url=$(pr_url); [ -n "$url" ] || { echo "card-pr: no open PR for $branch" >&2; exit 2; }
+    merged() {
+      echo "MERGED $url"
+      echo "NEXT: kanban_complete(summary=<builder's product-owner summary>, metadata={\"published_pr\": \"$url\"})"
+      echo "      metadata.published_pr is REQUIRED; kanban_complete with metadata={} is rejected (PR acceptance missing)."
+      exit 0
+    }
+    [ "$(gh-bot review pr view "$url" --json state -q .state 2>/dev/null)" = MERGED ] && merged
     gh-bot review pr review "$url" --approve --body "Reviewed by pedal-reviewer against card $card." >/dev/null 2>&1 || true
-    gh-bot review pr merge "$url" --squash --auto --delete-branch >/dev/null
+    gh-bot review pr merge "$url" --squash --auto >/dev/null
     for _ in $(seq 1 90); do   # up to ~30 min for CI
       state=$(gh-bot review pr view "$url" --json state -q .state 2>/dev/null)
-      [ "$state" = MERGED ] && { echo "MERGED $url"; exit 0; }
+      [ "$state" = MERGED ] && merged
       failed=$(gh-bot review pr checks "$url" --json name,bucket -q '[.[] | select(.bucket=="fail") | .name] | join(", ")' 2>/dev/null || true)
       [ -n "$failed" ] && { echo "CHECKS-FAILED ($failed) $url"; exit 4; }
+      ms=$(gh-bot review pr view "$url" --json mergeStateStatus -q .mergeStateStatus 2>/dev/null || true)
+      [ "$ms" = DIRTY ] && { echo "CONFLICTS (branch conflicts with main) $url"; exit 6; }
       sleep 20
     done
     echo "TIMEOUT $url (auto-merge stays armed; it merges once checks pass)"; exit 5 ;;

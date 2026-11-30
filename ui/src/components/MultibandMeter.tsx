@@ -17,7 +17,7 @@ import "./multiband-meter.css";
 export interface MultibandMeterProps {
   /** Band id, e.g. "band_1". */
   band: string;
-  /** Raw peak gain reduction in dB (negative = reduction). */
+  /** Peak gain reduction in dB from the engine (positive = reduction). */
   grDb: number;
   /** Optional output level in dBFS, shown only when the engine provides it. */
   outDb?: number;
@@ -30,8 +30,9 @@ export function MultibandMeter({
   grDb,
   className,
 }: MultibandMeterProps) {
-  // Raw value, clamped to the meter's dB range.
-  const clamped = Math.max(-60, Math.min(0, grDb));
+  // Negate the engine's positive `grDb` to get a negative dB value,
+  // then clamp to the meter's -60..0 range.
+  const clamped = Math.max(-60, Math.min(0, -grDb));
 
   // `peakRef` is the held peak: the deepest reduction reached so far (a
   // compressor's `gr_db` only moves in one direction, so it acts as a

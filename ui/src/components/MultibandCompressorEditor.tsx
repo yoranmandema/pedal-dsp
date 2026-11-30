@@ -6,11 +6,11 @@ import { BandStrip } from "./BandStrip";
 import { CrossoverAxis } from "./CrossoverAxis";
 import { Format, ALL_PARAMS, activeBandIds, type ParamId } from "../params";
 import {
-  LocalParamSource,
+  EngineParamSource,
   useMultibandParams,
+  useMultibandMetersSource,
 } from "../hooks/useParams";
 import { MultibandMeter } from "./MultibandMeter";
-import { meters as liveMeters } from "../state";
 
 /** Format a value by its schema unit (shared by the global knobs). */
 function formatByUnit(unit: string, v: number): string {
@@ -75,20 +75,13 @@ export function MultibandCompressorEditor({
   const bands = block.params.bands ?? 3;
   const activeBands = activeBandIds(bands);
 
-  // Resolve every param from the block's params map (schema defaults fill the
-  // gaps until the engine lands). Values are the single source of truth for
-  // the UI; `setValue` commits through the source.
-  const params = useMemo(() => {
-    const p = {} as Record<ParamId, number>;
-    for (const schema of ALL_PARAMS) {
-      p[schema.id] = block.params[schema.id] ?? schema.default;
-    }
-    return p;
-  }, [block]);
-  // Reactive: reading the signal re-renders on every `meters` event.
-  const bandMeters = (liveMeters.value.bands ?? []).slice(0, activeBands.length);
-  const source = useMemo(() => new LocalParamSource(params), [params]);
+  // The `EngineParamSource` reads live values from `state` and commits through
+  // `setParam`. `useMultibandParams` resolves the full param set and exposes
+  // `setValue` — both are reactive to state.
+  const source = useMemo(() => new EngineParamSource(channel, block), [channel, block]);
+>>>>>>> origin/main
   const { values, setValue } = useMultibandParams(source, block);
+  const bandMeters = useMultibandMetersSource();
 
   const g = (id: ParamId): number => values[id];
 
@@ -164,10 +157,10 @@ export function MultibandCompressorEditor({
           <span class={`${ctrlName} ctrlName`}>Gain reduction (GR)</span>
         </div>
         <div class="meter-grid grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {bandMeters.map((m) => (
+          {bandMeters.bands.map((m) => (
             <MultibandMeter key={m.band} band={m.band} grDb={m.gr_db} />
           ))}
-          {bandMeters.length === 0 && (
+          {bandMeters.bands.length === 0 && (
             <div class={`${emptyNote} editor-empty emptyNote`}>
               Select a multiband block to see per-band gain-reduction meters.
             </div>
