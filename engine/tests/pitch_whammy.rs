@@ -318,6 +318,7 @@ fn doc_round_trips() {
         pos: None,
         model: None,
         curve: None,
+        col: None,
     };
     let mut doc = dsp_graph::Doc::new("pitchwhammy-test");
     doc.nodes.push(node);
