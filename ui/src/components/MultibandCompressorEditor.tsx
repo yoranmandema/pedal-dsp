@@ -79,7 +79,6 @@ export function MultibandCompressorEditor({
   // `setParam`. `useMultibandParams` resolves the full param set and exposes
   // `setValue` — both are reactive to state.
   const source = useMemo(() => new EngineParamSource(channel, block), [channel, block]);
->>>>>>> origin/main
   const { values, setValue } = useMultibandParams(source, block);
   const bandMeters = useMultibandMetersSource();
 
