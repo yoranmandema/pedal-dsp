@@ -34,6 +34,7 @@ fn make_channel(id: &str, name: &str) -> Channel {
         sources: vec!["<in>".to_string()],
         master_volume: 0.0,
         master_ceiling: -1.0,
+        muted: false,
     }
 }
 
