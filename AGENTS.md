@@ -51,6 +51,10 @@ Stay in your lane. Only the architect creates cards.
     the "Try it" steps) and `metadata: {"published_pr": "<PR URL>"}`.
   - `CHECKS-FAILED` → read the failing job log (`gh-bot review pr checks <URL>`),
     then `kanban_request_changes` quoting the failure.
+  - `CONFLICTS` → `kanban_request_changes`: "merge origin/main into the branch,
+    resolve the conflicts, re-run the checks, `scripts/card-pr.sh open` again".
+  - Never `kanban_complete` before `MERGED`: the board refuses to close a card whose
+    PR is still open. Text approval in the card is not a review — the merge is.
 - Feature cards (the user's original idea, parent of the build steps): check the
   idea end to end on `main`. Complete it, or block `needs_input` listing gaps.
 
