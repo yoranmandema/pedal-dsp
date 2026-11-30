@@ -36,6 +36,8 @@ export interface Block {
   name: string;
   bypass: boolean;
   params: Record<string, number>;
+  /** Grid column, 0..7. Unique within a channel; cells may be empty. */
+  col: number;
 }
 
 export interface Channel {
@@ -43,6 +45,9 @@ export interface Channel {
   name: string;
   volume: number;
   sources: string[];
+  /** Silenced at the channel output; independent of `volume`. */
+  muted: boolean;
+  /** Ordered by `col`. */
   blocks: Block[];
 }
 
@@ -141,6 +146,8 @@ export interface Meters {
   /** 0–100 dB reduction from compressor; optional, set per-block */
   gateReduction?: number;
   compressorReduction?: number;
+  /** Per-band gain reduction for an active multiband block (absent otherwise). */
+  bands?: ReadonlyArray<{ band: string; gr_db: number; out_db: number }>;
 }
 
 // --- Messages --------------------------------------------------------------

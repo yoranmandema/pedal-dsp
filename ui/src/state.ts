@@ -263,8 +263,20 @@ export const setMasterVolume = (channel: string, value: number) =>
 export const setMasterOutVolume = (value: number) =>
   mutate("setMasterOutVolume", { value });
 
-export const addBlock = (channel: string, type: string, name: string) =>
-  mutate("addBlock", { channel, type, name });
+/** Add a block. Without `col` the engine picks the column (after the last
+ *  block, else the lowest free one); with `col` it must be a free cell. */
+export const addBlock = (channel: string, type: string, name: string, col?: number) =>
+  mutate("addBlock", col === undefined ? { channel, type, name } : { channel, type, name, col });
+
+/** Move `block` from `channel` into cell `col` of `toChannel` (may be the same
+ *  channel). The engine refuses an occupied cell and prunes routings the move
+ *  invalidates. */
+export const placeBlock = (channel: string, block: string, toChannel: string, col: number) =>
+  mutate("placeBlock", { channel, block, toChannel, col });
+
+/** Mute or unmute a channel's output. Does not touch its volume. */
+export const setMute = (channel: string, muted: boolean) =>
+  mutate("setMute", { channel, muted });
 
 /**
  * Insert a block at the end of `channel` — the keyboard path.

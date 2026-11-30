@@ -19,7 +19,7 @@ import type { Block } from "../protocol";
 import type { Meters } from "../protocol";
 import { isMeters } from "../protocol";
 import { ALL_PARAMS } from "../params";
-import { bridge, state } from "../state";
+import { bridge, state, meters, setParam } from "../state";
 import type { Bridge } from "../bridge";
 
 /** A read/write source of parameter values. The UI never talks to the engine
@@ -74,6 +74,40 @@ export class LocalParamSource implements ParamSource {
   }
 }
 
+/**
+ * Engine-bound param source: reads values from the live snapshot and writes
+ * through the existing `setParam` command. This is the single swap needed to
+ * run the multiband panel against the real engine — see the task body for
+ * wiring details.
+ */
+export class EngineParamSource implements ParamSource {
+  readonly channel: string;
+  readonly blockId: string;
+
+  constructor(channel: string, block: Block) {
+    this.channel = channel;
+    this.blockId = block.id;
+  }
+
+  getValue(id: ParamId, defaultValue: number): number {
+    const s = state.value;
+    if (!s) return defaultValue;
+    for (const ch of s.channels) {
+      if (ch.id !== this.channel) continue;
+      const b = ch.blocks.find((x) => x.id === this.blockId);
+      if (b && b.params) {
+        const v = b.params[id];
+        if (v !== undefined) return v as number;
+      }
+    }
+    return defaultValue;
+  }
+
+  setValue(id: ParamId, value: number): void {
+    setParam(this.channel, this.blockId, id, value);
+  }
+}
+
 /** The multiband panel's resolved parameter state.
  *
  * `values` is keyed by `ParamId` and holds the live value per parameter.
@@ -118,8 +152,8 @@ export function useMultibandParams(
 /**
  * Per-band metering shape sent by the engine (extended `Meters`, see
  * docs/design/multiband-compressor.md §7) and the stub used when no engine is
- * present. `gr_db` is the peak gain reduction of the band (dB, negative = red
- * reduction), `out_db` the peak output level (dBFS).
+ * present. `gr_db` is the peak gain reduction of the band (positive dB =
+ * reduction amount, 0 = no reduction), `out_db` the peak output level (dBFS).
  */
 export interface MultibandMeter {
   band: string;
@@ -251,17 +285,24 @@ export class EngineMetersSource implements MultibandMeters, MultibandMetersSourc
 /**
  * Meter source for the multiband panel.
  *
- * Returns an engine metering subscription when the engine is reachable (a
- * `state` snapshot has been applied), otherwise the engine-less stub. The stub
- * still drives the panel, so the meters keep rendering and responding to
- * injected values with no engine running.
+ * When the engine is reachable the shared `meters` signal is updated at the
+ * engine's sample rate (see `state.ts:init`), so we just read it. When no
+ * engine is present the signal stays at its boot defaults, which `LocalMetersSource`
+ * supplies as a named fallback so the panel has sensible placeholder values.
  */
 export function useMultibandMetersSource(
-  defaultBridge: Bridge = bridge,
+  _defaultBridge: Bridge = bridge,
 ): MultibandMeters {
   const isEngineUp = state.value !== null;
-  return useMemo(() => {
-    const bridgeToUse = isEngineUp ? defaultBridge : bridge;
-    return isEngineUp ? new EngineMetersSource(bridgeToUse) : new LocalMetersSource();
-  }, [defaultBridge, isEngineUp]);
+  const m = isEngineUp ? meters.value : undefined;
+  return useMemo<MultibandMeters>(() => {
+    if (m && m.in !== undefined) {
+      // The shared signal may arrive before the engine has set bands;
+      // coerce to MultibandMeters with empty bands when missing.
+      return { in: m.in, out: m.out, cpu: m.cpu, xruns: m.xruns, bands: m.bands ?? [] };
+    }
+    const stub = new LocalMetersSource();
+    stub.reset();
+    return stub;
+  }, [isEngineUp, m]);
 }
