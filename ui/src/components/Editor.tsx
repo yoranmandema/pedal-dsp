@@ -217,9 +217,7 @@ export function Editor() {
   };
 
   let body: JSX.Element;
-  if (spec?.name === "Smart Noise Gate") {
-    body = <SmartNoiseGateEditor channel={sel.channel} block={block} onChange={(id, v) => void setParam(sel.channel, sel.block, id, v)} />;
-  } else if (spec?.name === "Multiband Compressor") {
+  if (spec?.name === "Multiband Compressor") {
     body = <MultibandCompressorEditor channel={sel.channel} block={block} spec={spec} />;
   } else {
     body = (
