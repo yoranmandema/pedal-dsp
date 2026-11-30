@@ -12,9 +12,12 @@
 import http from "node:http";
 import fs from "node:fs";
 import { WebSocketServer } from "ws";
-import { createSeedState, defaultParams, METERS } from "./seed.mjs";
+import { createSeedState, defaultParams, METERS, SEEDS } from "./seed.mjs";
 
 const BLOCK_MIME = "application/x-block-type"; // mirrors ui/src/dnd.ts
+
+/** Grid width, mirrors `GRID_COLS` in engine/src/channels.rs. */
+const GRID_COLS = 8;
 
 const TUNER_DEFAULT = {
   active: true,
@@ -39,9 +42,22 @@ function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
 }
 
-/** Start the fake engine. Resolves once it is listening. */
-export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) {
-  let state = createSeedState();
+/**
+ * Start the fake engine. Resolves once it is listening.
+ *
+ * `seed` picks the rig every connection starts from (see `SEEDS` in seed.mjs);
+ * it defaults to `$PEDAL_FAKE_SEED`, else `"chain"`. A spec can switch it at
+ * runtime with `POST /__seed {"name": "grid"}` — it then sticks for every later
+ * connection until switched back.
+ */
+export async function startFakeEngine({
+  port = 9400,
+  host = "127.0.0.1",
+  seed = process.env.PEDAL_FAKE_SEED || "chain",
+} = {}) {
+  if (!SEEDS.includes(seed)) throw new Error(`unknown seed: ${seed}`);
+  let seedName = seed;
+  let state = createSeedState(seedName);
   let rev = 0;
   /** The tuner reading, reset to `TUNER_DEFAULT` on every connection. */
   let tuner = { ...TUNER_DEFAULT };
@@ -96,18 +112,119 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
       ...s,
       channels: s.channels.map((c) => ({
         ...c,
+        sources: [...c.sources],
         blocks: c.blocks.map((b) => ({ ...b, params: { ...b.params } })),
       })),
+      routings: (s.routings ?? []).map((r) => ({ ...r, source: { ...r.source }, dest: { ...r.dest } })),
     };
   }
 
-  const uniqueBlockId = (ch, name) => {
-    const taken = new Set(ch.blocks.map((b) => b.id));
+  // Block ids are unique across the whole rig, like the engine's `id_taken`:
+  // a routing endpoint names a block by id.
+  const uniqueBlockId = (name) => {
+    const taken = new Set(state.channels.flatMap((c) => c.blocks.map((b) => b.id)));
     const base = slugify(name);
     let id = base;
     let n = 2;
     while (taken.has(id)) id = `${base}${n++}`;
     return id;
+  };
+
+  const sortByCol = (ch) => ch.blocks.sort((a, b) => a.col - b.col);
+
+  /** A column argument, or a refusal. Mirrors the engine's `u8` + range check. */
+  const parseCol = (v) => {
+    const col = Number(v);
+    if (!Number.isInteger(col) || col < 0) throw new Error("col");
+    if (col >= GRID_COLS) throw new Error("slot out of range");
+    return col;
+  };
+
+  /** Block id -> its block's col. */
+  const colOf = () => {
+    const m = new Map();
+    for (const c of state.channels) for (const b of c.blocks) m.set(b.id, b.col);
+    return m;
+  };
+
+  /**
+   * Whether a feed `source -> dest` would close a loop: can `source` already be
+   * reached from `dest`? Edges are a channel's chain (each block feeds the next
+   * by col), `chN` channel sources (chN's last block feeds the first block of
+   * the channel naming it) and enabled routings. A stand-in for the engine's
+   * `routing_creates_cycle`; with the later-slot rule it rarely fires.
+   */
+  const createsCycle = (source, dest) => {
+    const next = new Map();
+    const edge = (a, b) => {
+      if (!next.has(a)) next.set(a, []);
+      next.get(a).push(b);
+    };
+    for (const c of state.channels) {
+      for (let i = 0; i + 1 < c.blocks.length; i++) edge(c.blocks[i].id, c.blocks[i + 1].id);
+      const first = c.blocks[0];
+      if (!first) continue;
+      for (const src of c.sources) {
+        const from = state.channels.find((x) => x.id === src);
+        const last = from?.blocks[from.blocks.length - 1];
+        if (last) edge(last.id, first.id);
+      }
+    }
+    for (const r of state.routings ?? []) if (r.enabled) edge(r.source.block, r.dest.block);
+    const seen = new Set();
+    const stack = [dest.block];
+    while (stack.length) {
+      const id = stack.pop();
+      if (id === source.block) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      stack.push(...(next.get(id) ?? []));
+    }
+    return false;
+  };
+
+  /** The engine's `validate_routing`, same order and messages. */
+  const validateRouting = (source, dest) => {
+    for (const [role, e] of [["source", source], ["destination", dest]]) {
+      const ch = state.channels.find((c) => c.id === e?.channel);
+      if (!ch) throw new Error(`${role}: no such channel: ${e?.channel}`);
+      if (!ch.blocks.some((b) => b.id === e.block)) throw new Error(`${role}: no such block: ${e.block}`);
+    }
+    if (source.block === dest.block) throw new Error(`'${source.block}' cannot route to itself`);
+    if (source.channel === dest.channel) {
+      throw new Error(`a routing must cross channels: both ends are in '${source.channel}'`);
+    }
+    const same = (a, b) => a.channel === b.channel && a.block === b.block;
+    if ((state.routings ?? []).some((r) => same(r.source, source) && same(r.dest, dest))) {
+      throw new Error("that routing already exists");
+    }
+    if (createsCycle(source, dest)) throw new Error("that routing would create a feedback cycle");
+    const cols = colOf();
+    if (cols.get(dest.block) <= cols.get(source.block)) throw new Error("a split must go to a later slot");
+  };
+
+  /** Drop routings a move made invalid: same channel, self, or not strictly rightwards. */
+  const pruneRoutings = () => {
+    const cols = colOf();
+    state.routings = (state.routings ?? []).filter(
+      (r) =>
+        r.source.channel !== r.dest.channel &&
+        r.source.block !== r.dest.block &&
+        cols.get(r.dest.block) > cols.get(r.source.block),
+    );
+  };
+
+  const findRouting = (id) => {
+    const r = (state.routings ?? []).find((x) => x.id === id);
+    if (!r) throw new Error(`no such routing: ${id}`);
+    return r;
+  };
+
+  const freshRoutingId = () => {
+    const taken = new Set((state.routings ?? []).map((r) => r.id));
+    let n = (state.routings ?? []).length + 1;
+    while (taken.has(`route${n}`)) n += 1;
+    return `route${n}`;
   };
 
   const MUTATIONS = new Set([
@@ -117,6 +234,8 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
     "addBlock",
     "removeBlock",
     "moveBlock",
+    "placeBlock",
+    "setMute",
     "setSources",
     "createRouting",
     "removeRouting",
@@ -182,14 +301,29 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
         const ch = findChannel(args.channel);
         const spec = state.registry[args.type];
         if (!spec) throw new Error(`unknown block type: ${args.type}`);
-        const name = args.name ?? spec.name;
+        const name = args.name || spec.name;
+        let col;
+        if (args.col !== undefined && args.col !== null) {
+          col = parseCol(args.col);
+          if (ch.blocks.some((b) => b.col === col)) throw new Error("slot occupied");
+        } else if (ch.blocks.length === 0) {
+          col = 0;
+        } else {
+          // After the right-most block; if that is off the grid, the lowest free cell.
+          const used = new Set(ch.blocks.map((b) => b.col));
+          const max = Math.max(...used);
+          col = max + 1 < GRID_COLS ? max + 1 : [...Array(GRID_COLS).keys()].find((c) => !used.has(c));
+          if (col === undefined) throw new Error(`channel full (${GRID_COLS} blocks)`);
+        }
         ch.blocks.push({
-          id: uniqueBlockId(ch, name),
+          id: uniqueBlockId(name),
           type: args.type,
           name,
           bypass: false,
           params: defaultParams(spec),
+          col,
         });
+        sortByCol(ch);
         return commit();
       }
 
@@ -200,7 +334,11 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
         const ch = findChannel(args.channel);
         const i = ch.blocks.findIndex((b) => b.id === args.block);
         if (i < 0) throw new Error(`no such block: ${args.block}`);
-        ch.blocks.splice(i, 1);
+        const [gone] = ch.blocks.splice(i, 1);
+        // Routings touching the block go with it, like the engine.
+        state.routings = (state.routings ?? []).filter(
+          (r) => r.source.block !== gone.id && r.dest.block !== gone.id,
+        );
         return commit();
       }
 
@@ -211,6 +349,37 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
         const [b] = ch.blocks.splice(i, 1);
         const to = clamp(Math.trunc(Number(args.to)), 0, ch.blocks.length);
         ch.blocks.splice(to, 0, b);
+        // Reorder by index, then hand the channel's columns back out in
+        // ascending order so gaps are kept (engine `reorder_cols_for_channel`).
+        const cols = ch.blocks.map((x) => x.col).sort((p, q) => p - q);
+        ch.blocks.forEach((x, k) => (x.col = cols[k]));
+        pruneRoutings();
+        return commit();
+      }
+
+      case "placeBlock": {
+        const col = parseCol(args.col);
+        const ch = findChannel(args.channel);
+        const b = ch.blocks.find((x) => x.id === args.block);
+        if (!b) throw new Error(`no such block: ${args.block}`);
+        const to = findChannel(args.toChannel);
+        if (to === ch && b.col === col) return commit();
+        if (to.blocks.some((x) => x.col === col)) throw new Error("slot occupied");
+        ch.blocks.splice(ch.blocks.indexOf(b), 1);
+        b.col = col;
+        to.blocks.push(b);
+        sortByCol(to);
+        for (const r of state.routings ?? []) {
+          if (r.source.block === b.id) r.source.channel = to.id;
+          if (r.dest.block === b.id) r.dest.channel = to.id;
+        }
+        pruneRoutings();
+        return commit();
+      }
+
+      case "setMute": {
+        const ch = findChannel(args.channel);
+        ch.muted = !!args.muted;
         return commit();
       }
 
@@ -222,15 +391,41 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
 
       case "createRouting": {
         const { source, dest } = args;
-        if (!source || !dest) throw new Error("createRouting needs source and dest");
-        if (source.channel === dest.channel) throw new Error("routing must cross channels");
+        if (!source) throw new Error("source");
+        if (!dest) throw new Error("dest");
+        validateRouting(source, dest);
         state.routings = state.routings ?? [];
-        state.routings.push({ id: `route-${state.routings.length + 1}-${Date.now()}`, source, dest });
+        state.routings.push({
+          id: freshRoutingId(),
+          source: { channel: source.channel, block: source.block },
+          dest: { channel: dest.channel, block: dest.block },
+          enabled: true,
+          gain: 1,
+        });
         return commit();
       }
 
       case "removeRouting": {
-        state.routings = (state.routings ?? []).filter((r) => r.id !== args.id);
+        findRouting(args.id);
+        state.routings = state.routings.filter((r) => r.id !== args.id);
+        return commit();
+      }
+
+      case "setEnabled": {
+        const r = findRouting(args.id);
+        const enabled = !!args.enabled;
+        if (enabled && !r.enabled && createsCycle(r.source, r.dest)) {
+          throw new Error("enabling that routing would create a feedback cycle");
+        }
+        r.enabled = enabled;
+        return commit();
+      }
+
+      case "setGain": {
+        const r = findRouting(args.id);
+        const gain = Number(args.gain);
+        if (!Number.isFinite(gain)) throw new Error("gain");
+        r.gain = gain;
         return commit();
       }
 
@@ -281,8 +476,27 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
   }
 
   const httpServer = http.createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/__seed") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        try {
+          const name = body ? JSON.parse(body).name : "chain";
+          if (!SEEDS.includes(name)) throw new Error(`unknown seed: ${name}`);
+          seedName = name;
+          state = createSeedState(seedName);
+          rev = 0;
+          res.writeHead(204).end();
+        } catch {
+          res.writeHead(400).end();
+        }
+      });
+      return;
+    }
     if (req.method === "POST" && req.url === "/__reset") {
-      state = createSeedState();
+      state = createSeedState(seedName);
       rev = 0;
       res.writeHead(204).end();
       return;
@@ -316,7 +530,7 @@ export async function startFakeEngine({ port = 9400, host = "127.0.0.1" } = {}) 
 
   wss.on("connection", (ws) => {
     // Fresh rig per connection == fresh rig per `cy.visit()`.
-    state = createSeedState();
+    state = createSeedState(seedName);
     rev = 0;
     clients.add(ws);
     ws.send(stateEvent());
