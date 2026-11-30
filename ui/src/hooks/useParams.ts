@@ -152,8 +152,8 @@ export function useMultibandParams(
 /**
  * Per-band metering shape sent by the engine (extended `Meters`, see
  * docs/design/multiband-compressor.md §7) and the stub used when no engine is
- * present. `gr_db` is the peak gain reduction of the band (dB, **positive** =
- * reduction amount), `out_db` the peak output level (dBFS).
+ * present. `gr_db` is the peak gain reduction of the band (positive dB =
+ * reduction amount, 0 = no reduction), `out_db` the peak output level (dBFS).
  */
 export interface MultibandMeter {
   band: string;

@@ -177,16 +177,27 @@ export function defaultParams(spec) {
   return Object.fromEntries(spec.params.map((p) => [p.id, p.default]));
 }
 
-/** A block instance. */
-function block(id, type, name, params = {}, bypass = false) {
-  return { id, type, name, bypass, params };
+/** A block instance in grid column `col`. */
+function block(id, type, name, params = {}, bypass = false, col = 0) {
+  return { id, type, name, bypass, params, col };
 }
+
+/** Every seed layout the fake engine can serve, by name. */
+export const SEEDS = ["chain", "grid"];
 
 /**
  * A fresh snapshot. Called by the fake engine on every connection so each
  * Cypress test starts from the same rig.
+ *
+ * `"chain"` (the default) is the rig the existing specs were written against:
+ * blocks packed from column 0, no routings. `"grid"` is the mockup's layout
+ * (docs/design/mockup/mockup-1440.png) for the grid-canvas specs: ch1 fed by
+ * IN with six blocks at cols 0,1,2,3,5,6; ch2 not on IN, two blocks at cols 4,5
+ * fed by a split from ch1 col 3 → ch2 col 4.
  */
-export function createSeedState() {
+export function createSeedState(name = "chain") {
+  if (name === "grid") return createGridSeedState();
+  if (name !== "chain") throw new Error(`unknown seed: ${name}`);
   const registry = seedRegistry();
   const spec = (type) => registry[type];
 
@@ -208,28 +219,73 @@ export function createSeedState() {
         id: "ch1",
         name: "Channel 1",
         volume: -3,
+        muted: false,
         sources: ["<in>"],
         blocks: [
-          block("amp", "amp.basic", "Amp", defaultParams(spec("amp.basic"))),
-          block("delay", "time.delay", "Delay", defaultParams(spec("time.delay"))),
+          block("amp", "amp.basic", "Amp", defaultParams(spec("amp.basic")), false, 0),
+          block("delay", "time.delay", "Delay", defaultParams(spec("time.delay")), false, 1),
           // Test hook: `removeBlock` for this id always fails.
-          block("locked", "time.reverb", "Reverb", defaultParams(spec("time.reverb")), true),
+          block("locked", "time.reverb", "Reverb", defaultParams(spec("time.reverb")), true, 2),
         ],
       },
       {
         id: "ch2",
         name: "Channel 2",
         volume: 0,
+        muted: false,
         sources: ["<in>"],
         blocks: [
-          block("drive", "dist.overdrive", "Overdrive", defaultParams(spec("dist.overdrive"))),
-          block("voices", "util.voices", "Voices", defaultParams(spec("util.voices"))),
+          block("drive", "dist.overdrive", "Overdrive", defaultParams(spec("dist.overdrive")), false, 0),
+          block("voices", "util.voices", "Voices", defaultParams(spec("util.voices")), false, 1),
           // Test hook: the looper is used by the Looper UI card's e2e spec.
-          block("looper", "time.looper", "Looper", defaultParams(spec("time.looper"))),
+          block("looper", "time.looper", "Looper", defaultParams(spec("time.looper")), false, 2),
         ],
       },
-      { id: "ch3", name: "Channel 3", volume: 0, sources: [], blocks: [] },
-      { id: "ch4", name: "Channel 4", volume: 0, sources: [], blocks: [] },
+      { id: "ch3", name: "Channel 3", volume: 0, muted: false, sources: [], blocks: [] },
+      { id: "ch4", name: "Channel 4", volume: 0, muted: false, sources: [], blocks: [] },
+    ],
+  };
+}
+
+/** The mockup's rig: a split from ch1 col 3 feeds ch2 col 4. */
+function createGridSeedState() {
+  const registry = seedRegistry();
+  const b = (id, type, name, col, bypass = false) =>
+    block(id, type, name, defaultParams(registry[type]), bypass, col);
+  const ch = (n, sources, blocks) => ({ id: `ch${n}`, name: `Channel ${n}`, volume: 0, muted: false, sources, blocks });
+  return {
+    rev: 0,
+    preset: "01-clean",
+    presets: ["00-blank", "01-clean", "02-lead"],
+    inputGain: 0,
+    masterOutVolume: 0,
+    oneWayLatencyMs: 5.33,
+    roundTripLatencyMs: 10.67,
+    source: "riff",
+    registry,
+    looper_state: 0,
+    looper_frac: 0,
+    channels: [
+      ch(1, ["<in>"], [
+        b("drive", "dist.overdrive", "Overdrive", 0),
+        b("amp", "amp.basic", "Amp", 1),
+        b("cab", "cab.sim", "Cab", 2),
+        b("tone", "tone.stack", "Tone Stack", 3),
+        b("delay", "time.delay", "Delay", 5),
+        b("reverb", "time.reverb", "Reverb", 6),
+      ]),
+      ch(2, [], [b("pitchdelay", "time.pitchdelay", "Pitch Delay", 4), b("gain", "util.gain", "Gain", 5)]),
+      ch(3, [], []),
+      ch(4, [], []),
+    ],
+    routings: [
+      {
+        id: "route1",
+        source: { channel: "ch1", block: "tone" },
+        dest: { channel: "ch2", block: "pitchdelay" },
+        enabled: true,
+        gain: 1,
+      },
     ],
   };
 }
