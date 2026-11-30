@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Format } from "../params";
 import { grDbToPercent, smoothPeak, type MultibandMeter } from "../meter";
+import "./multiband-meter.css";
 
 /**
  * One per-band gain-reduction meter.
@@ -16,7 +17,7 @@ import { grDbToPercent, smoothPeak, type MultibandMeter } from "../meter";
 export interface MultibandMeterProps {
   /** Band id, e.g. "band_1". */
   band: string;
-  /** Raw peak gain reduction in dB (negative = reduction). */
+  /** Raw peak gain reduction in dB from the engine (positive = reduction). */
   grDb: number;
   /** Optional output level in dBFS, shown only when the engine provides it. */
   outDb?: number;
@@ -29,8 +30,10 @@ export function MultibandMeter({
   grDb,
   className,
 }: MultibandMeterProps) {
-  // Raw value, clamped to the meter's dB range.
-  const clamped = Math.max(-60, Math.min(0, grDb));
+  // Raw value, clamped to the meter's dB range. The engine sends `grDb` as a
+  // positive number (e.g. 12 means 12 dB of reduction), so negate it to the
+  // -60..0 range expected by the meter scale.
+  const clamped = Math.max(-60, Math.min(0, -grDb));
 
   // `peakRef` is the held peak: the deepest reduction reached so far (a
   // compressor's `gr_db` only moves in one direction, so it acts as a
@@ -50,7 +53,7 @@ export function MultibandMeter({
   // Keep the held peak current on every raw `grDb` change, without
   // re-creating the rAF loop.
   useEffect(() => {
-    peakRef.current = Math.min(peakRef.current, clamped);
+    peakRef.current = clamped; // smoothPeak's slow release lets the bar fall back to 0 dB
   }, [clamped]);
 
   useEffect(() => {
