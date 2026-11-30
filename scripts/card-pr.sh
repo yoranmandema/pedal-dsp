@@ -37,11 +37,18 @@ case "$cmd" in
     echo "$url" ;;
   merge)
     url=$(pr_url); [ -n "$url" ] || { echo "card-pr: no open PR for $branch" >&2; exit 2; }
+    merged() {
+      echo "MERGED $url"
+      echo "NEXT: kanban_complete(summary=<builder's product-owner summary>, metadata={\"published_pr\": \"$url\"})"
+      echo "      metadata.published_pr is REQUIRED; kanban_complete with metadata={} is rejected (PR acceptance missing)."
+      exit 0
+    }
+    [ "$(gh-bot review pr view "$url" --json state -q .state 2>/dev/null)" = MERGED ] && merged
     gh-bot review pr review "$url" --approve --body "Reviewed by pedal-reviewer against card $card." >/dev/null 2>&1 || true
     gh-bot review pr merge "$url" --squash --auto >/dev/null
     for _ in $(seq 1 90); do   # up to ~30 min for CI
       state=$(gh-bot review pr view "$url" --json state -q .state 2>/dev/null)
-      [ "$state" = MERGED ] && { echo "MERGED $url"; exit 0; }
+      [ "$state" = MERGED ] && merged
       failed=$(gh-bot review pr checks "$url" --json name,bucket -q '[.[] | select(.bucket=="fail") | .name] | join(", ")' 2>/dev/null || true)
       [ -n "$failed" ] && { echo "CHECKS-FAILED ($failed) $url"; exit 4; }
       ms=$(gh-bot review pr view "$url" --json mergeStateStatus -q .mergeStateStatus 2>/dev/null || true)
