@@ -176,7 +176,7 @@ export function Editor() {
 
   /** The Smart Noise Gate editor is self-contained (reads its own meters via
    *  `useMultibandMetersSource`). Route to it before the generic body. */
-  if (block.type === "noise_gate.smart") {
+  if (block.type === "dynamics.smart_noise_gate") {
     return (
       <footer
         class="editor relative row-start-3 col-start-1 grid grid-cols-[minmax(0,var(--ui-id-w))_minmax(0,1fr)] items-center gap-3 border-t border-line bg-linear-to-b from-[#1a1b21] to-[#14151a] p-4 min-h-0 max-h-[62vh] portrait:max-h-[32vh] overflow-y-auto overscroll-contain desk:h-[var(--ui-bar)] desk:min-h-[var(--ui-bar)] desk:max-h-none desk:overflow-visible phone:grid-cols-1 phone:items-start"
