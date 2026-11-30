@@ -3,6 +3,7 @@
 #
 #   scripts/card-pr.sh open  <card-id> "<title>"   push the branch, open (or reuse) its PR into main
 #   scripts/card-pr.sh merge <card-id>             reviewer: approve + squash auto-merge, wait for result
+#                                                  prints MERGED | CHECKS-FAILED (exit 4) | TIMEOUT (5) | CONFLICTS (6)
 #   scripts/card-pr.sh status <card-id>            print PR url, state, checks
 #
 # Identities: `open` runs as the dev bot, `merge` as the review bot (GitHub does not
@@ -43,6 +44,8 @@ case "$cmd" in
       [ "$state" = MERGED ] && { echo "MERGED $url"; exit 0; }
       failed=$(gh-bot review pr checks "$url" --json name,bucket -q '[.[] | select(.bucket=="fail") | .name] | join(", ")' 2>/dev/null || true)
       [ -n "$failed" ] && { echo "CHECKS-FAILED ($failed) $url"; exit 4; }
+      ms=$(gh-bot review pr view "$url" --json mergeStateStatus -q .mergeStateStatus 2>/dev/null || true)
+      [ "$ms" = DIRTY ] && { echo "CONFLICTS (branch conflicts with main) $url"; exit 6; }
       sleep 20
     done
     echo "TIMEOUT $url (auto-merge stays armed; it merges once checks pass)"; exit 5 ;;
