@@ -7,7 +7,7 @@
 //
 // Reads only; never touches the network. The engine answers every command.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import {
   addBlock,
   appendModelsPage,
@@ -312,7 +312,19 @@ export function ModelBrowser() {
   const listScroller = useRef<HTMLDivElement>(null);
   const gridScroller = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  /** Mutable scroll position — read by virtualization, written by scroll events. */
+  const scrollTopRef = useRef(0);
+  /** Throttled scroll-top state: set in an rAF callback so at most one
+   *  re-render fires per frame (~60 Hz) regardless of scroll rate. */
+  const [scrollState, setScrollState] = useState(0);
+  const rafRef = useRef<number | null>(null);
+  const setScrollStateRef = useCallback(() => {
+    if (rafRef.current !== null) return; // already scheduled this frame
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setScrollState(scrollTopRef.current);
+    });
+  }, []);
   const [viewH, setViewH] = useState(400);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -345,22 +357,21 @@ export function ModelBrowser() {
     void requestModel(id);
   };
 
-  // Measure the scroll viewport (list or grid) so virtualization has a real height.
-  const scroller = view === "list" ? listScroller : gridScroller;
+  // Measure list viewport height so virtualization knows what window to render.
   useEffect(() => {
-    const el = scroller.current;
+    const el = listScroller.current;
     if (!el) return;
     setViewH(el.clientHeight || 400);
     const ro = new ResizeObserver(() => setViewH(el.clientHeight || 400));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [open, view]);
+  }, [open]);
 
   // A new query returns to the top.
   useEffect(() => {
     if (listScroller.current) listScroller.current.scrollTop = 0;
     if (gridScroller.current) gridScroller.current.scrollTop = 0;
-    setScrollTop(0);
+    scrollTopRef.current = 0;
   }, [query, modelsSort.value, selected]);
 
   // Keep the first result focusable for keyboard users.
@@ -371,16 +382,22 @@ export function ModelBrowser() {
   // Load the next page when the user nears the end of what's loaded.
   useEffect(() => {
     if (!open || busy || !hasMore) return;
-    const el = scroller.current;
-    if (!el) return;
-    const bottom = view === "list" ? scrollTop + viewH : el.scrollTop + el.clientHeight;
-    const content = view === "list" ? results.length * ROW_H : el.scrollHeight;
-    if (bottom >= content - 400) void appendModelsPage();
-  }, [open, scrollTop, viewH, results.length, hasMore, busy, view]);
+    if (view === "grid") {
+      const el = gridScroller.current;
+      if (!el) return;
+      const bottom = el.scrollTop + el.clientHeight;
+      const content = el.scrollHeight;
+      if (bottom >= content - 400) void appendModelsPage();
+    } else {
+      const bottom = scrollState + viewH;
+      const content = results.length * ROW_H;
+      if (bottom >= content - 400) void appendModelsPage();
+    }
+  }, [open, scrollState, viewH, results.length, hasMore, busy, view]);
 
   // Virtualized list: only the visible window is in the DOM.
-  const listStart = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const listEnd = Math.min(results.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN);
+  const listStart = Math.max(0, Math.floor(scrollState / ROW_H) - OVERSCAN);
+  const listEnd = Math.min(results.length, Math.ceil((scrollState + viewH) / ROW_H) + OVERSCAN);
   const visible = results.slice(listStart, listEnd);
 
   const moveFocus = (delta: number) => {
@@ -614,7 +631,7 @@ export function ModelBrowser() {
               <div
                 ref={listScroller}
                 class="absolute inset-0 overflow-y-auto"
-                onScroll={(e) => setScrollTop((e.target as HTMLElement).scrollTop)}
+                onScroll={(e) => { scrollTopRef.current = (e.target as HTMLElement).scrollTop; setScrollStateRef(); }}
                 role="listbox"
                 aria-label="Models"
               >
@@ -636,7 +653,7 @@ export function ModelBrowser() {
               <div
                 ref={gridScroller}
                 class="absolute inset-0 overflow-y-auto p-3 grid gap-2 content-start grid-cols-[repeat(auto-fill,minmax(180px,1fr))]"
-                onScroll={(e) => setScrollTop((e.target as HTMLElement).scrollTop)}
+                onScroll={(e) => { scrollTopRef.current = (e.target as HTMLElement).scrollTop; setScrollStateRef(); }}
               >
                 {results.map((r) => (
                   <ModelCard key={r.id} record={r} isFocused={focusId === r.id} onSelect={() => openDetail(r.id)} />
