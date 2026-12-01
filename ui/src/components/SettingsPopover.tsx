@@ -94,16 +94,7 @@ export function SettingsPopover({ open, onClose }: SettingsPopoverProps) {
               <span class="text-muted">ms</span>
             </div>
             <span class="text-muted">/</span>
-            <div class="flex items-center gap-1">
-              <span class="text-[9px] text-muted">OUT</span>
-              <span class="text-amber">
-                {Number.isFinite(s.roundTripLatencyMs)
-                  ? s.roundTripLatencyMs.toFixed(2)
-                  : "—"}
-              </span>
-              <span class="text-muted">ms</span>
-            </div>
-            <span class="text-muted">/</span>
+            {/* No distinct outbound latency — engine only provides one-way and round-trip. */}
             <div class="flex items-center gap-1">
               <span class="text-[9px] text-muted">TOT</span>
               <span class="text-amber">
