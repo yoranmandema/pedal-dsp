@@ -138,7 +138,7 @@ describe("block editor", () => {
 
     cy.get(".editor-bypass").should("contain", "bypassed");
     cy.get(".side-btn").contains("Bypassed").should("exist");
-    cy.get(".channel").eq(0).find(".block-card").eq(0).should("have.class", "bypass");
+    cy.get('.block-card[data-row="0"]').eq(0).should("have.class", "bypass");
   });
 
   it("renders a choice with more than five options as a select", () => {

@@ -8,16 +8,16 @@
 describe("pitch whammy block editor", () => {
   beforeEach(() => {
     cy.boot();
-    // Open the add-block picker on channel 1, filter to the whammy, and add it.
-    cy.get("[data-add=\"ch1\"]").click();
+    // Open the add-block picker on channel 1, slot 4, filter to the whammy, and add it.
+    cy.cell(0, 3).click();
     cy.get(".picker-search").type("Pitch Whammy");
-    cy.get(".block-list .rack-item").contains("Pitch Whammy").click();
+    cy.get(".picker .rack-item").contains("Pitch Whammy").click();
   });
 
   it("offers the whammy block in the add-block picker under Pitch", () => {
-    cy.get("[data-add=\"ch1\"]").click();
+    cy.cell(0, 4).click();
     cy.get(".picker-search").type("pitch whammy");
-    cy.get(".block-list .rack-item").contains("Pitch Whammy").should("exist");
+    cy.get(".picker .rack-item").contains("Pitch Whammy").should("exist");
   });
 
   it("renders all six controls plus footswitch and expression slider", () => {

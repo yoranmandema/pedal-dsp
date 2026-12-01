@@ -16,7 +16,7 @@ describe("Parametric EQ (tone.eq) panel", () => {
   beforeEach(() => {
     cy.boot();
     // Channel 3 is empty in the seed rig; add the EQ through the picker.
-    cy.get(".channel").eq(2).find(".add-block").click();
+    cy.cell(2, 0).click();
     cy.get(".modal.picker").should("be.visible");
     cy.get(".picker-search").type("tone.eq");
     cy.get(".picker .rack-item").should("have.length", 1).click();

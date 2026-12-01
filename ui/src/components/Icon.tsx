@@ -298,6 +298,16 @@ export function SpeakerIcon({ size = 11 }: { size?: number }) {
   );
 }
 
+/** Speaker with a cross: a muted channel. */
+export function MuteIcon({ size = 11 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M4 9v6h4l5 4V5L8 9H4z" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </Svg>
+  );
+}
+
 /** Input source: an arrow pointing into a terminal — reuses the `io.input` glyph. */
 export function SourceIcon({ size = 11 }: { size?: number }) {
   return <Svg size={size}>{BLOCK_GLYPHS["io.input"] ?? GLYPHS.Utility}</Svg>;

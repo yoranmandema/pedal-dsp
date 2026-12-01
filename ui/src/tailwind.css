@@ -99,6 +99,10 @@
   --color-danger-bg: #2a1d1d;
   --color-danger-line: #5a3535;
 
+  /* Grid canvas wires (docs/design/ui-grid-port.md §3.1). */
+  --color-wire: oklch(80% 0.13 80);
+  --color-wire-dim: oklch(34% 0.008 260);
+
   --font-sans: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -202,6 +206,29 @@
 /* The dark vignette behind the boot screen and the chain. */
 @utility bg-stage {
   background-image: radial-gradient(120% 90% at 50% 0%, #1a1c22 0%, #101116 70%);
+}
+
+/* Grid canvas background: a faint 16 px dot lattice (ui-grid-port.md §3.1). */
+@utility grid-dots {
+  background-image: radial-gradient(circle, oklch(100% 0 0 / 0.05) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Signal flow: a background-coloured dashed stroke drawn over an amber wire,
+   so the wire reads as moving dashes. Static under reduced motion. */
+@keyframes flow {
+  to {
+    stroke-dashoffset: -24px;
+  }
+}
+.wire-flow {
+  stroke-dasharray: 2 10;
+  animation: flow 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wire-flow {
+    animation: none;
+  }
 }
 
 /* The lit amber key: active slot, selected segment, primary button. */

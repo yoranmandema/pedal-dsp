@@ -11,10 +11,10 @@
 //   touch   — holding still for `LONG_PRESS_MS` starts it, and the finger may
 //             then move freely.
 //
-// A touch drag that starts on a rack row ends over the chain, so its move and
-// up events are listened for on `window` and resolved to the `.channel` element
-// at the pointer. `Chain` installs the router; each channel registers its own
-// preview/commit callbacks.
+// A touch drag that starts on a rack row ends over the grid canvas, so its
+// move and up events are listened for on `window` and resolved to the
+// registered drop surface under the finger. `GridCanvas` installs the router
+// and registers itself; it maps the point to a cell with `cellAt()`.
 
 import { useEffect, useRef } from "preact/hooks";
 import { DRAG_THRESHOLD_PX, LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "./dnd";
@@ -203,27 +203,25 @@ export function useRackLongPress(): TouchDragHandlers {
   };
 }
 
-// --- Routing a rack drag into a channel ------------------------------------
+// --- Routing a rack drag onto a drop target --------------------------------
 
-/** A channel's strip, registered by the channel component. */
-interface TouchChannel {
-  el: HTMLElement | null;
-}
-
-/** The registered channels, by id. */
-const channels = new Map<string, TouchChannel>();
-
-/** What the chain does when a touch drag moves over / ends in a channel. */
+/**
+ * What a drop surface (the grid canvas) does while a rack long-press drag is
+ * over it. Coordinates are viewport (`clientX`/`clientY`); the surface maps
+ * them to its own cells (`grid/geometry.ts` `cellAt`).
+ */
 export interface TouchDropTarget {
-  /** Preview the insertion slot; `null` clears the highlight. */
-  preview: (slot: number | null) => void;
-  /** Insert the payload at `slot`. */
-  commit: (payload: { type: string; name: string }, slot: number) => void;
+  /** The surface's root element; the router hit-tests against it. */
+  el: () => HTMLElement | null;
+  /** Preview the drop under the finger; `null` clears the highlight. */
+  preview: (point: { x: number; y: number } | null) => void;
+  /** The finger lifted over the surface: add the block there. */
+  commit: (payload: { type: string; name: string }, x: number, y: number) => void;
 }
 
 const targets = new Map<string, TouchDropTarget>();
 
-/** Register a channel's preview/commit callbacks. Returns a detach fn. */
+/** Register a drop surface. Returns a detach fn. */
 export function registerTouchTarget(id: string, target: TouchDropTarget): () => void {
   targets.set(id, target);
   return () => {
@@ -231,86 +229,61 @@ export function registerTouchTarget(id: string, target: TouchDropTarget): () => 
   };
 }
 
-/** Keep the router's geometry for a channel up to date. */
-export function registerTouchChannel(id: string, el: HTMLElement | null): () => void {
-  if (el) channels.set(id, { el });
-  else channels.delete(id);
-  return () => channels.delete(id);
-}
-
-/** The channel currently under the finger. */
+/** The surface currently under the finger. */
 let active: { id: string; target: TouchDropTarget } | null = null;
 
-/** Clear the active channel's highlight, if any. */
+/** Clear the active surface's highlight, if any. */
 function clearActive(): void {
   if (active) active.target.preview(null);
   active = null;
 }
 
-/** The `.channel` element under a viewport point, or null. */
-function channelAt(x: number, y: number): HTMLElement | null {
-  const el = document.elementFromPoint(x, y);
-  return (el?.closest(".channel") as HTMLElement | null) ?? null;
-}
-
-/** The slot under `x` in a channel: the first card whose midpoint is right. */
-function slotAt(ch: TouchChannel, clientX: number): number {
-  if (!ch.el) return 0;
-  const cards = Array.from(ch.el.querySelectorAll(".block-card")) as HTMLElement[];
-  for (const el of cards) {
-    const r = el.getBoundingClientRect();
-    if (clientX < r.left + r.width / 2) return Number(el.dataset.slot);
+/** The registered surface under a viewport point, or null. */
+function targetAt(x: number, y: number): { id: string; target: TouchDropTarget } | null {
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return null;
+  for (const [id, target] of targets) {
+    const el = target.el();
+    if (el && el.contains(hit)) return { id, target };
   }
-  return cards.length;
-}
-
-/** Resolve a channel id to its geometry, or null. */
-function geometryOf(id: string): TouchChannel | null {
-  return channels.get(id) ?? null;
+  return null;
 }
 
 /**
- * Install the window-level routing. Call once, from `Chain`.
+ * Install the window-level routing. Call once, from the drop surface.
  *
- * While `touchDragBlock` is set, moving over a channel previews the slot and
- * lifting inside one inserts. Lifting outside every channel does nothing.
+ * While `touchDragBlock` is set, moving over a surface previews the drop and
+ * lifting over one commits it. Lifting outside every surface does nothing.
  */
 export function useTouchDropRouter(): void {
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (!touchDragBlock.value) return;
-      const el = channelAt(e.clientX, e.clientY);
-      const id = el?.dataset.channelId ?? null;
-      const next = id ? targets.get(id) : null;
-      if (!id || !next) {
+      const hit = targetAt(e.clientX, e.clientY);
+      if (!hit) {
         if (active) {
           clearActive();
           touchDragOver.value = null;
         }
         return;
       }
-      if (!active || active.id !== id) {
+      if (!active || active.id !== hit.id) {
         clearActive();
-        active = { id, target: next };
-        touchDragOver.value = id;
+        active = hit;
+        touchDragOver.value = hit.id;
       }
-      const ch = geometryOf(id);
-      if (ch) active.target.preview(slotAt(ch, e.clientX));
+      active.target.preview({ x: e.clientX, y: e.clientY });
     };
 
     const finish = (e: PointerEvent) => {
       const payload = touchDragBlock.value;
       if (!payload) return;
-      const el = channelAt(e.clientX, e.clientY);
-      const id = el?.dataset.channelId ?? null;
-      const a = active;
+      const hit = targetAt(e.clientX, e.clientY);
       clearActive();
       touchDragBlock.value = null;
       touchDragOver.value = null;
-      if (!id || !a || a.id !== id) return; // dropped outside every channel
-      const ch = geometryOf(id);
-      if (!ch) return;
-      a.target.commit(payload, slotAt(ch, e.clientX));
+      if (!hit) return; // dropped outside every surface
+      hit.target.commit(payload, e.clientX, e.clientY);
     };
 
     window.addEventListener("pointermove", move);
