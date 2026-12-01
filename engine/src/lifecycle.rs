@@ -19,7 +19,6 @@
 //!   idempotent API for a clean shutdown: it sets `running=false`, wakes the main
 //!   loop, and the process exits 0. `Engine::stop()` is idempotent.
 
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
