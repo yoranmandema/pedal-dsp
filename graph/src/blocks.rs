@@ -3623,8 +3623,6 @@ impl Block for Nam {
         }
     }
 }
-    }
-}
 
 /// Parametric EQ block (design: `docs/design/effects-parametric-eq.md`).
 ///
