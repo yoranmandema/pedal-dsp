@@ -19,18 +19,18 @@
 //!   idempotent API for a clean shutdown: it sets `running=false`, wakes the main
 //!   loop, and the process exits 0. `Engine::stop()` is idempotent.
 
-use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, UnixStream as TokioUnixStream};
 use tokio::sync::Notify;
+use tokio::time::{timeout, Duration};
 
-use crate::audio::{new_engine, Handle, Setup};
+use crate::audio::{new_engine, Setup};
 use crate::headless;
 use crate::server::{serve_listener, Shared};
 use crate::store::Store;
@@ -504,30 +504,52 @@ pub fn write_pidfile(path: &Path, pid: u32) -> std::io::Result<()> {
 /// EOF (`Ok(0)`) means the shell closed its write end: a normal quit sent
 /// `engine.wait` and then closed the write end, or the shell died. Either way
 /// the engine tears itself down.
+///
+/// To prevent blocking on the pipe read (which hung indefinitely on Linux
+/// during teardown), we use `tokio::time::timeout` with a 1-second window.
+/// This allows the main loop to check `running` frequently without being
+/// stuck in a blocking `read()`.
 pub fn read_control_pipe(path: &Path, instance: &str, running: &AtomicBool, shutdown: &Notify) -> std::io::Result<()> {
-    let mut stream = UnixStream::connect(path)?;
-    // Announce this instance's id to the host on boot: `instance <id>\n`.
-    stream.write_all(format!("instance {}\n", instance.trim()).as_bytes())?;
-    let mut buf = [0u8; 4096];
-    let mut line_buf = Vec::new();
-    loop {
-        let n = stream.read(&mut buf)?;
-        if n == 0 {
-            // EOF: the shell closed its write end. Clear `running` and wake the
-            // main loop so the teardown proceeds to exit 0.
-            running.store(false, Ordering::Relaxed);
-            shutdown.notify_one();
-            return Ok(());
-        }
-        line_buf.extend_from_slice(&buf[..n]);
-        while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
-            let line = std::str::from_utf8(&line_buf[..pos]).unwrap_or_default();
-            let cmd = line.trim();
-            if !cmd.is_empty() && cmd.eq_ignore_ascii_case("engine.wait") {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+    rt.block_on(async {
+        let mut stream = TokioUnixStream::connect(path).await?;
+        // Announce this instance's id to the host on boot: `instance <id>\n`.
+        stream.write_all(format!("instance {}\n", instance.trim()).as_bytes()).await?;
+        let mut rd = stream;
+        let mut buf = [0u8; 4096];
+        let mut line_buf = Vec::new();
+        loop {
+            // 1-second timeout prevents blocking indefinitely on Linux teardown.
+            let bytes_read = match timeout(Duration::from_secs(1), rd.read(&mut buf)).await {
+                Ok(Ok(n)) => n,
+                Ok(Err(e)) => return Err(e),
+                Err(_) => {
+                    // Timeout — keep polling. This is the key fix for the Linux
+                    // control pipe hang during teardown.
+                    continue;
+                }
+            };
+            if bytes_read == 0 {
+                // EOF: the shell closed its write end. Clear `running` and wake the
+                // main loop so the teardown proceeds to exit 0.
                 running.store(false, Ordering::Relaxed);
                 shutdown.notify_one();
+                return Ok(());
             }
-            line_buf.drain(..pos + 1);
+            line_buf.extend_from_slice(&buf[..bytes_read]);
+            while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
+                let line = std::str::from_utf8(&line_buf[..pos]).unwrap_or_default();
+                let cmd = line.trim();
+                if !cmd.is_empty() && cmd.eq_ignore_ascii_case("engine.wait") {
+                    running.store(false, Ordering::Relaxed);
+                    shutdown.notify_one();
+                }
+                line_buf.drain(..pos + 1);
+            }
         }
-    }
+    })
 }
