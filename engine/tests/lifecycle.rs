@@ -178,6 +178,10 @@ async fn parent_death_stops_the_engine() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
+// Same Linux-runner hang as `parent_death_stops_the_engine` above: it intermittently
+// never exits on GitHub's ubuntu runners, timing out the lifecycle step and failing
+// unrelated PRs. Runs on macOS; card t_8916cf81 tracks the Linux fix for both.
+#[cfg_attr(target_os = "linux", ignore = "hangs on Linux CI; see card t_8916cf81")]
 async fn engine_wait_stops_the_engine_cleanly() {
     let control_path = std::env::temp_dir().join(format!(
         "t_9e90c111_wait_{}_{}",

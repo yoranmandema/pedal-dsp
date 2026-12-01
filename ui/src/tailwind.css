@@ -268,6 +268,123 @@ html {
   border-radius: 50%;
 }
 
+/* ───────────────────────────────────────────────────────────
+ * BlockEditorFrame — amp-themed linework faceplate
+ *
+ * Per-block panels get a metal/wood faceplate background with
+ * optional speaker-grille lines (amp) or knob anchors drawn in
+ * SVG behind the interactive controls.
+ *
+ * The .block-frame is set on the block's container from the
+ * theme registry (blockTheme(type, category)), which provides
+ * CSS variables: --block-base, --block-line, --block-line-soft,
+ * --block-accent, --block-accent-soft, --block-text, etc.
+ * ─────────────────────────────────────────────────────────── */
+
+/* Root frame — metal faceplate card */
+.block-frame {
+  position: relative;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  background: var(--block-base, #241a12);
+  overflow: hidden;
+}
+
+/* SVG artwork overlay — grille lines + knob anchors */
+.block-artwork-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* ───────────────────────────────────────────────────────────
+ * Identity row — block name, bypass status
+ * ─────────────────────────────────────────────────────────── */
+
+/* Inline identity in Editor.tsx: already styled via utilities.
+ * Add block theming overrides when inside a .block-frame. */
+.block-frame .editor-id,
+.block-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--block-line-soft);
+  background: var(--block-base);
+  z-index: 1;
+  position: relative;
+}
+
+/* ───────────────────────────────────────────────────────────
+ * Controls grid — knobs + choices
+ * ─────────────────────────────────────────────────────────── */
+
+.block-frame .editor-controls,
+.block-controls {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  z-index: 1;
+  position: relative;
+}
+
+/* Bypass pill — on (active) */
+.pill.on {
+  background: var(--block-accent-soft, #8a5f2a);
+  color: var(--block-text, #1a120c);
+}
+
+/* Bypass pill — off (inactive) */
+.pill.off {
+  background: transparent;
+  border: 1px solid var(--block-line-soft, #a88352);
+  color: var(--block-line, #d8b46b);
+}
+
+/* ───────────────────────────────────────────────────────────
+ * Responsive layout
+ * ─────────────────────────────────────────────────────────── */
+
+/* Desktop: controls use the existing editor-controls grid.
+ * Frame has fixed height. */
+.desk .block-frame {
+  height: var(--block-h, var(--ui-bar, 128px));
+}
+
+/* Phone: controls in 1 column, artwork fits narrow width */
+@media (max-width: 768px) {
+  .block-frame .editor-controls,
+  .block-controls {
+    grid-template-columns: 1fr;
+  }
+  .block-artwork-inner {
+    transform: scale(1);
+  }
+  .block-frame {
+    --block-h: auto;
+  }
+}
+
+/* Expression pedal — full-width, spans all columns */
+.block-controls .expression-unit,
+.block-frame .expression-slider {
+  grid-column: 1 / -1;
+}
+
+/* Choice controls — full-width when > 5 options */
+.block-controls .choice-unit {
+  grid-column: 1 / -1;
+}
+
+/* ───────────────────────────────────────────────────────────
+ * SpeakerGrille SVG pattern hook
+ * ─────────────────────────────────────────────────────────── */
+.block-artwork-inner .grille {
+  pointer-events: none;
+}
+
 /* Live preview line while a cross-channel routing is dragged. It is overlaid
  * above the channel rows and given `pointer-events: none` so the pointer still
  * reaches the cards beneath it; target hit-testing is done against the cards. */
