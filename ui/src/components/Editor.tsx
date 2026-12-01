@@ -3,11 +3,10 @@ import { Knob } from "./Knob";
 import { LooperEditor } from "./LooperEditor";
 import { FuzzEditor } from "./FuzzEditor";
 import { catStyle } from "../theme";
-import { selected, setBypass, setParam, setGraphicEqBand, state, addBlockFor } from "../state";
+import { selected, setBypass, setParam, setGraphicEqBand, state } from "../state";
 import { useState } from "preact/hooks";
 import type { BlockSpec, ParamSpec } from "../protocol";
 import { ctrlName, emptyNote } from "../ui";
-import { AddBlockPicker } from "./AddBlockModal";
 import { GraphicEqEditor } from "./GraphicEqEditor";
 import { MultibandCompressorEditor } from "./MultibandCompressorEditor";
 import { ParametricEQ } from "./ParametricEQ";
@@ -297,24 +296,6 @@ export function Editor() {
     >
       {sel.block ? body : (
         <div class={`${emptyNote} editor-empty emptyNote`}>Select a block in the chain to edit it.</div>
-      )}
-      {addBlockFor.value && (
-        <>
-          {/* Veil over the editor area (Editor root is `position: relative`):
-              the semi-transparent dim the picker sits on top of. */}
-          <div
-            class="modalBackdrop modalBackdrop modal-backdrop"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: "100%",
-              zIndex: 0,
-            }}
-          ></div>
-          <AddBlockPicker />
-        </>
       )}
     </footer>
   );
