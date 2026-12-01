@@ -50,16 +50,16 @@ function bandKeyLabel(band: number, key: BandKey): string {
  */
 function BandParamKnob({
   band,
-  key,
+  paramKey,
   value,
   onChange,
 }: {
   band: number;
-  key: BandKey;
+  paramKey: BandKey;
   value: number;
   onChange: (v: number) => void;
 }) {
-  const p = bandSchema(band, key);
+  const p = bandSchema(band, paramKey);
   return (
     <div class="knob-unit grid items-center justify-items-center gap-1 w-full">
       <span class="text-center text-2xs font-semibold tracking-[0.8px] text-muted uppercase">
@@ -87,27 +87,27 @@ function BandParamKnob({
  */
 function BandToggle({
   band,
-  key,
+  paramKey,
   values,
   onCommit,
 }: {
   band: number;
-  key: BandKey;
+  paramKey: BandKey;
   values: Readonly<Record<ParamId, number>>;
   onCommit: (v: number) => void;
 }) {
-  const on = values[bandParam(band, key)] !== 0;
+  const on = values[bandParam(band, paramKey)] !== 0;
   return (
     <div class="flex-1 min-w-0 toggle-unit">
       <span class="text-center text-2xs font-semibold tracking-[0.8px] text-muted uppercase">
-        {bandKeyLabel(band, key)}
+        {bandKeyLabel(band, paramKey)}
       </span>
       <button
         class={`toggle-chip flex-1 min-h-[var(--ui-touch)] min-w-[var(--ui-touch)] px-3 py-2 text-[10px] font-semibold rounded-md border text-muted border-line-soft hover:text-text hover:border-line-hi transition-colors focus-visible:outline-2 focus-visible:outline-amber focus-visible:outline-offset-2 ${on ? "on text-amber border-amber dim bg-[#2a2318] border-amber-edge shadow-[0_0_0_1px_var(--color-amber-dim)]" : ""}`}
         role="button"
         aria-pressed={on}
-        aria-label={`${bandKeyLabel(band, key)} band ${band}: ${on ? "on" : "off"}`}
-        title={`${bandKeyLabel(band, key)} band ${band}: ${on ? "on" : "off"}`}
+        aria-label={`${bandKeyLabel(band, paramKey)} band ${band}: ${on ? "on" : "off"}`}
+        title={`${bandKeyLabel(band, paramKey)} band ${band}: ${on ? "on" : "off"}`}
         onClick={() => onCommit(on ? 0 : 1)}
       >
         {on ? "On" : "Off"}
@@ -164,7 +164,7 @@ export function BandStrip({
         {BAND_KEYS.slice(0, 5).map((key) => (
           <BandParamKnob
             band={band}
-            key={key}
+            paramKey={key}
             value={values[bandParam(band, key)]}
             onChange={(v) => onParamChange(bandParam(band, key), v)}
           />
@@ -174,13 +174,15 @@ export function BandStrip({
       <div class="toggle-row flex flex-wrap items-center gap-3">
         <BandToggle
           band={band}
-          key="bypass"
+          key={`bypass-toggle`}
+          paramKey="bypass"
           values={values}
           onCommit={(v) => onParamChange(bandParam(band, "bypass"), v)}
         />
         <BandToggle
           band={band}
-          key="solo"
+          key={`solo-toggle`}
+          paramKey="solo"
           values={values}
           onCommit={(v) => onParamChange(bandParam(band, "solo"), v)}
         />

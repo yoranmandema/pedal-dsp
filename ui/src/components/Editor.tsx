@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { Knob } from "./Knob";
 import { LooperEditor } from "./LooperEditor";
-import { SmartNoiseGateEditor } from "./SmartNoiseGateEditor";
+import { FuzzEditor } from "./FuzzEditor";
 import { catStyle } from "../theme";
 import { selected, setBypass, setParam, setGraphicEqBand, state, addBlockFor } from "../state";
 import { useState } from "preact/hooks";
@@ -11,8 +11,8 @@ import { AddBlockPicker } from "./AddBlockModal";
 import { GraphicEqEditor } from "./GraphicEqEditor";
 import { MultibandCompressorEditor } from "./MultibandCompressorEditor";
 import { ParametricEQ } from "./ParametricEQ";
-import { MultibandCompressorPanel } from "./MultibandCompressorPanel";
 import { GainStagingBlock } from "./GainStagingBlock";
+import { SmartNoiseGateEditor } from "./SmartNoiseGateEditor";
 
 /** Format a parameter value with the unit the engine declares. */
 function formatParam(p: ParamSpec, v: number): string {
@@ -176,7 +176,7 @@ export function Editor() {
 
   /** The Smart Noise Gate editor is self-contained (reads its own meters via
    *  `useMultibandMetersSource`). Route to it before the generic body. */
-  if (block.type === "noise_gate.smart") {
+  if (block.type === "dynamics.smart_noise_gate") {
     return (
       <footer
         class="editor relative row-start-3 col-start-1 grid grid-cols-[minmax(0,var(--ui-id-w))_minmax(0,1fr)] items-center gap-3 border-t border-line bg-linear-to-b from-[#1a1b21] to-[#14151a] p-4 min-h-0 max-h-[62vh] portrait:max-h-[32vh] overflow-y-auto overscroll-contain desk:h-[var(--ui-bar)] desk:min-h-[var(--ui-bar)] desk:max-h-none desk:overflow-visible phone:grid-cols-1 phone:items-start"
@@ -206,6 +206,9 @@ export function Editor() {
 
   if (block.type === "time.looper") {
     return <LooperEditor />;
+  }
+  if (block.type === "fuzz.fuzz") {
+    return <FuzzEditor channel={sel.channel} block={block} spec={spec} />;
   }
 
   if (block.type === "gain_staging") {
@@ -249,8 +252,6 @@ export function Editor() {
               void setGraphicEqBand(sel.channel, band, db);
             }}
           />
-        ) : block.type === "dynamics.multiband_compressor" ? (
-          <MultibandCompressorPanel channel={sel.channel} block={sel.block} />
         ) : (
           <>
             {params.length === 0 && <div class={`${emptyNote} editor-empty emptyNote`}>This block has no parameters.</div>}
