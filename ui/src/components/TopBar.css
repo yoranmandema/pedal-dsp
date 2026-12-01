@@ -1,0 +1,178 @@
+/* ================================================================
+   TopBar — single 56 px row, meter fills, and Settings popover
+   ================================================================ */
+
+/* ---- Top bar container: single 56 px row, never wraps ---- */
+
+.topbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  max-height: 56px;
+  min-width: 0;
+  padding: 0 12px;
+  background: linear-gradient(to bottom, #1e2027, #16171c);
+  border-bottom: 1px solid var(--color-line, #2a2c35);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none; /* Firefox */
+}
+
+.topbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- Meter fills ---- */
+
+/* Scoped bar-fill for the TopBar peak meters.
+   This deliberately does NOT use `.meter-fill` — that class is global and
+   leaks beyond its track (1440×210 px overflow), which was the original bug. */
+
+.topbar-meter .bar-fill {
+  width: 100%;
+  height: 0%;
+  transition: height 60ms linear;
+  max-height: 100%;
+}
+
+.topbar-meter .bar-fill.bg-ok {
+  background-color: var(--color-ok, #4ade80);
+}
+
+.topbar-meter .bar-fill.bg-amber {
+  background-color: var(--color-amber, #f59e0b);
+}
+
+/* ---- Meter track (8 px track) ---- */
+
+.topbar-meter .meter-track {
+  width: 8px;
+  height: 22px;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+/* ---- Preset slots below 900px ---- */
+
+/* Below 900px: hide individual slot boxes, show them as text on the nav button */
+@media (max-width: 899px) {
+  .slots-row {
+    display: none;
+  }
+}
+
+/* ---- Preset nav at narrow widths ---- */
+
+.preset-nav-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-amber, #f59e0b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* ---- CPU/DSP display ---- */
+
+.cpu-display {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+}
+
+.cpu-display .cpu-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text, #e4e4e7);
+}
+
+.cpu-display .cpu-label {
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  color: var(--color-muted, #71717a);
+}
+
+/* ---- Tuner button ---- */
+
+.tuner-btn {
+  min-height: var(--ui-touch, 36px);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid var(--color-line, #2a2c35);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* ---- Footswitch pill ---- */
+
+.fs-pill {
+  min-height: var(--ui-touch, 36px);
+  width: 64px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--color-line, #2a2c35);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: var(--color-amber, #f59e0b);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Source toggle chips ---- */
+
+.source-toggle .chip {
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* ---- Right group ---- */
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---- Gear button (Settings trigger) ---- */
+
+.settings-gear {
+  min-height: var(--ui-touch, 36px);
+  width: var(--ui-touch, 36px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--color-line, #2a2c35);
+  background: #1a1b21;
+  color: var(--color-muted, #71717a);
+  transition: color 150ms, border-color 150ms;
+}
+
+.settings-gear:hover {
+  color: var(--color-text, #e4e4e7);
+  border-color: var(--color-line-hi, #3a3c45);
+}
+
+.settings-gear svg {
+  width: 14px;
+  height: 14px;
+}

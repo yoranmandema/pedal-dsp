@@ -1,0 +1,24 @@
+/* ================================================================
+   SettingsPopover — popover from top-right with latency, buffer, models
+   ================================================================ */
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: transparent;
+  cursor: default;
+}
+
+.settings-popover {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: transform 150ms ease, opacity 150ms ease;
+  pointer-events: none;
+}
+
+.settings-popover.open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
