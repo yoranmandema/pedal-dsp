@@ -4,15 +4,18 @@
 import { effect, signal } from "@preact/signals";
 import { createBridge, type Bridge } from "./bridge";
 import { type BlockPayload } from "./dnd";
-import { type Config } from "./protocol";
+import type { Config } from "./protocol";
 import {
   asState,
   isDownload,
+  isGainStaging,
   isLooper,
   isMeters,
   isState,
   isTuner,
   type DownloadItem,
+  type GainStagingLevelEvent,
+  type GainStagingState,
   type Meters,
   type Routing,
   type RoutingEndpoint,
@@ -75,6 +78,10 @@ export function dismissDownload(id: string): void {
 
 /** Whether the tuner modal is open. */
 export const tunerOpen = signal(false);
+/** Whether the gain-staging modal is open. */
+export const gainStagingOpen = signal(false);
+/** Live gain-staging snapshot from the engine. */
+export const gainStaging = signal<GainStagingState>({});
 /**
  * The block type selected in the browser (rack or picker), for the keyboard
  * path: Enter/Space on a row selects it here, then the channel view's
@@ -136,6 +143,34 @@ export async function init(): Promise<void> {
     else if (isTuner(msg)) tuner.value = msg.payload;
     else if (isLooper(msg)) looperFrac.value = msg.payload.frac;
     else if (isDownload(msg)) upsertDownload(msg.payload);
+    else if (isGainStaging(msg)) {
+      const ev = msg as GainStagingLevelEvent;
+      if (ev.event === "gain_staging_level") {
+        gainStaging.value = {
+          ...gainStaging.value,
+          currentDb: ev.payload.level,
+          peakDb: ev.payload.peak_level,
+          active: ev.payload.active,
+        };
+      } else if (ev.event === "measure_complete") {
+        gainStaging.value = {
+          ...gainStaging.value,
+          profileName: ev.payload.profile_name,
+          recommendedGain: ev.payload.recommended_input,
+          measuredAvg: ev.payload.recommended_input,
+          measuredPeak: ev.payload.recommended_output,
+          sdr: ev.payload.sdr,
+          active: false,
+          progress: 100,
+        };
+      } else if (ev.event === "gain_staging_profiles") {
+        // Don't overwrite live snapshot fields; just store the names list.
+        const prev = gainStaging.value;
+        if (prev) {
+          gainStaging.value = { ...prev, profileNames: ev.payload.profiles };
+        }
+      }
+    }
   });
   try {
     fold(asState(await bridge.request("getState")));
@@ -228,8 +263,20 @@ export const setMasterVolume = (channel: string, value: number) =>
 export const setMasterOutVolume = (value: number) =>
   mutate("setMasterOutVolume", { value });
 
-export const addBlock = (channel: string, type: string, name: string) =>
-  mutate("addBlock", { channel, type, name });
+/** Add a block. Without `col` the engine picks the column (after the last
+ *  block, else the lowest free one); with `col` it must be a free cell. */
+export const addBlock = (channel: string, type: string, name: string, col?: number) =>
+  mutate("addBlock", col === undefined ? { channel, type, name } : { channel, type, name, col });
+
+/** Move `block` from `channel` into cell `col` of `toChannel` (may be the same
+ *  channel). The engine refuses an occupied cell and prunes routings the move
+ *  invalidates. */
+export const placeBlock = (channel: string, block: string, toChannel: string, col: number) =>
+  mutate("placeBlock", { channel, block, toChannel, col });
+
+/** Mute or unmute a channel's output. Does not touch its volume. */
+export const setMute = (channel: string, muted: boolean) =>
+  mutate("setMute", { channel, muted });
 
 /**
  * Insert a block at the end of `channel` — the keyboard path.
@@ -674,6 +721,16 @@ export function openModelsPicker(channel: string): void {
   void requestModels();
   void seedIndexMeta();
   startModelsWatch();
+}
+
+/** Close the gain-staging modal. */
+export function closeGainStaging(): void {
+  gainStagingOpen.value = false;
+}
+
+/** Open the gain-staging modal. */
+export function openGainStaging(): void {
+  gainStagingOpen.value = true;
 }
 
 /** Close the model browser. */

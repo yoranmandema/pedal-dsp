@@ -299,27 +299,26 @@ export function Graph<T extends number = number>(props: GraphProps<T>): JSX.Elem
     yScale.domain[0] <= 0 && yScale.domain[1] >= 0 ? 0 : yScale.domain[0];
 
   // ---- events -------------------------------------------------------------
-  const chartRect = useCallback(() => {
-    const el = svgRef.current;
-    if (!el) return { left: 0, top: 0, width: viewWidth, height: viewHeight };
-    const r = el.getBoundingClientRect();
-    return { left: r.left, top: r.top, width: r.width, height: r.height };
-  }, [viewWidth, viewHeight]);
-
   const moveCursor = useCallback(
     (e: PointerEvent) => {
-      const rect = chartRect();
-      if (e.clientX < rect.left || e.clientX > rect.left + rect.width ||
-          e.clientY < rect.top || e.clientY > rect.top + rect.height) return;
-      const px = clamp(e.clientX - rect.left, 0, rect.width);
-      const py = clamp(e.clientY - rect.top, 0, rect.height);
+      const el = svgRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.left + r.width ||
+          e.clientY < r.top || e.clientY > r.top + r.height) return;
+      // Convert CSS-pixel offset to viewBox-local pixels. When the SVG is
+      // scaled down (parent < MIN_WIDTH), viewBox units are larger than
+      // CSS pixels.
+      const scaleX = viewWidth / r.width;
+      const scaleY = viewHeight / r.height;
+      const px = (e.clientX - r.left) * scaleX;
+      const py = (e.clientY - r.top) * scaleY;
       setCrossHair({ x: px, y: py });
       // The host reads the data value under the pointer (used for readouts
       // such as the current band in the Graphic EQ).
       if (onCursorChange) onCursorChange(xScale.toValue(px) as T);
     },
-    [chartRect, xScale, yScale, onCursorChange],
-  );
+    [xScale, yScale, onCursorChange, viewWidth, viewHeight]);
 
   const startDrag = useCallback((id: string, e: PointerEvent) => {
     e.preventDefault();
@@ -329,9 +328,13 @@ export function Graph<T extends number = number>(props: GraphProps<T>): JSX.Elem
 
   const dragMove = useCallback((e: PointerEvent) => {
     if (!dragging) return;
-    const rect = chartRect();
-    const px = clamp(e.clientX - rect.left, 0, rect.width);
-    const py = clamp(e.clientY - rect.top, 0, rect.height);
+    const el = svgRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const scaleX = viewWidth / r.width;
+    const scaleY = viewHeight / r.height;
+    const px = (e.clientX - r.left) * scaleX;
+    const py = (e.clientY - r.top) * scaleY;
     const h = handles.find((hd) => hd.id === dragging);
     if (!h) return;
     // The value maps to the chosen axis: handle.value -> `axis` (default 'y'),
@@ -340,7 +343,7 @@ export function Graph<T extends number = number>(props: GraphProps<T>): JSX.Elem
     // Drag clamping: the value is clamped to the mapped axis domain.
     const clamped = clamp(value, h.axis === "x" ? xScale.domain[0] : yScale.domain[0], h.axis === "x" ? xScale.domain[1] : yScale.domain[1]);
     h.onChange(h.id, clamped as T);
-  }, [dragging, handles, xScale, yScale]);
+  }, [dragging, handles, xScale, yScale, viewWidth, viewHeight]);
 
   const endDrag = useCallback(() => setDragging(null), []);
 

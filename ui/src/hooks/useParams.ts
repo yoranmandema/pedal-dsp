@@ -79,14 +79,22 @@ export class LocalParamSource implements ParamSource {
  * through the existing `setParam` command. This is the single swap needed to
  * run the multiband panel against the real engine — see the task body for
  * wiring details.
+ *
+ * @param channel  — the channel id (e.g. `"guitars"`).
+ * @param block    — the block whose params we expose.
+ * @param commitFn — optional; when provided, `setValue` calls this function
+ *   instead of the module-level `setParam`. Used by tests to verify wiring
+ *   without a live engine. Signature: `(channel, blockId, param, value)`.
  */
 export class EngineParamSource implements ParamSource {
   readonly channel: string;
   readonly blockId: string;
+  readonly #commit: (channel: string, blockId: string, param: ParamId, value: number) => void;
 
-  constructor(channel: string, block: Block) {
+  constructor(channel: string, block: Block, commitFn?: (channel: string, blockId: string, param: ParamId, value: number) => void) {
     this.channel = channel;
     this.blockId = block.id;
+    this.#commit = commitFn ?? ((ch, bid, p, v) => setParam(ch, bid, p, v));
   }
 
   getValue(id: ParamId, defaultValue: number): number {
@@ -104,7 +112,7 @@ export class EngineParamSource implements ParamSource {
   }
 
   setValue(id: ParamId, value: number): void {
-    setParam(this.channel, this.blockId, id, value);
+    this.#commit(this.channel, this.blockId, id, value);
   }
 }
 
@@ -152,8 +160,8 @@ export function useMultibandParams(
 /**
  * Per-band metering shape sent by the engine (extended `Meters`, see
  * docs/design/multiband-compressor.md §7) and the stub used when no engine is
- * present. `gr_db` is the peak gain reduction of the band (dB, negative = red
- * reduction), `out_db` the peak output level (dBFS).
+ * present. `gr_db` is the peak gain reduction of the band (positive dB =
+ * reduction amount, 0 = no reduction), `out_db` the peak output level (dBFS).
  */
 export interface MultibandMeter {
   band: string;
@@ -167,6 +175,8 @@ export interface MultibandMeters {
   cpu: number;
   xruns: number;
   bands: ReadonlyArray<MultibandMeter>;
+  /** Peak reduction from the smart noise gate (dB, 0 = no reduction). */
+  gateReduction?: number;
 }
 
 /** A source of multiband metering values. The UI never talks to the engine's
@@ -194,6 +204,7 @@ export class LocalMetersSource implements MultibandMeters, MultibandMetersSource
   cpu = 0;
   xruns = 0;
   bands: readonly MultibandMeter[] = [];
+  gateReduction?: number;
 
   /** Apply a fresh `event: meters` payload (e.g. injected by a test). */
   setMeters(m: MultibandMeters): void {
@@ -202,6 +213,9 @@ export class LocalMetersSource implements MultibandMeters, MultibandMetersSource
     this.cpu = m.cpu;
     this.xruns = m.xruns;
     this.bands = m.bands ?? [];
+    if (m.gateReduction !== undefined) {
+      this.gateReduction = m.gateReduction;
+    }
   }
 
   /** Reset to the fresh-rig state. */
@@ -211,6 +225,7 @@ export class LocalMetersSource implements MultibandMeters, MultibandMetersSource
     this.cpu = 0;
     this.xruns = 0;
     this.bands = [];
+    this.gateReduction = undefined;
   }
 }
 
@@ -245,15 +260,18 @@ export class EngineMetersSource implements MultibandMeters, MultibandMetersSourc
 
   /** Apply a fresh `event: meters` payload (the engine's extended `Meters`).
    *
-   *  The wire `Meters` is extended with per-band GR (`bands`) once the engine
-   *  card lands; until then this stays empty. `MultibandMeter` is the band
-   *  shape referenced by the design doc (§7). */
+   *  The wire `Meters` is extended with per-band GR (`bands`) and gate
+   *  reduction (`gateReduction`) once the engine card lands; until then this
+   *  stays empty / undefined. */
   setMeters(m: Meters & { bands?: ReadonlyArray<MultibandMeter> }): void {
     this.in = m.in;
     this.out = m.out;
     this.cpu = m.cpu;
     this.xruns = m.xruns;
     this.bands = m.bands ?? [];
+    if (m.gateReduction !== undefined) {
+      (this as unknown as { gateReduction: number }).gateReduction = m.gateReduction;
+    }
   }
 
   /** Reset to the fresh-rig state (and re-subscribe to the next engine
@@ -264,6 +282,7 @@ export class EngineMetersSource implements MultibandMeters, MultibandMetersSourc
     this.cpu = 0;
     this.xruns = 0;
     this.bands = [];
+    (this as unknown as { gateReduction: number | undefined }).gateReduction = undefined;
     this.unsubscribe?.();
     this.unsubscribe = this.bridge.subscribe((msg) => {
       if (isMeters(msg)) this.setMeters(msg.payload);

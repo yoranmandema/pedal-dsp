@@ -278,6 +278,7 @@ export function ParametricEQ() {
 
   return (
     <div class="eq-panel" data-channel={channel?.id}>
+      <div class="col-span-full">
       <div class="eq-identity">
         <div class="eq-identity-name">Parametric EQ</div>
         <div class="eq-identity-type">tone.eq</div>
@@ -336,6 +337,7 @@ export function ParametricEQ() {
             ))}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
