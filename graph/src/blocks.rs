@@ -3374,6 +3374,7 @@ pub fn builtin_registry() -> crate::Registry {
     r.add::<Compressor>();
     r.add::<MultibandCompressor>();
     r.add::<Gate>();
+    r.add::<ParametricEq>();
     r.add::<SmartNoiseGate>();
     r.add::<Tremolo>();
     r.add::<Octaver>();
