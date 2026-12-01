@@ -91,3 +91,8 @@ docs/.heartbeat
 index/
 plugin/build/
 plugin/build
+
+# Vite cache
+gui/dist/
+gui/node_modules/
+.vite/
