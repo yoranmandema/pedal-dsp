@@ -8,6 +8,10 @@
  * value and its min/max.
  */
 
+/* Every rule is scoped under `.multiband-meter`: the top bar's IN/OUT meters
+ * also use a `.meter-fill` class, and an unscoped `position: absolute` here
+ * blew that fill up over the whole window. */
+
 /* The track: the scale background; never the value (the value is an
  * absolutely-positioned fill over it, so `role="meter"` stays on this root). */
 .multiband-meter {
@@ -18,7 +22,7 @@
   min-width: 0;
 }
 
-.meter-scale {
+.multiband-meter .meter-scale {
   position: relative;
   flex: 1;
   width: 100%;
@@ -30,7 +34,7 @@
 }
 
 /* The fill: peak-hold bar. `height` is set inline from the smoothed dB value. */
-.meter-fill {
+.multiband-meter .meter-fill {
   position: absolute;
   left: 0;
   top: 0;
@@ -42,7 +46,7 @@
 
 /* The peak-hold marker: a small bar pinned to the bottom edge of the filled
  * region, showing the deepest reduction reached since the last release. */
-.meter-peak {
+.multiband-meter .meter-peak {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -52,7 +56,7 @@
   box-shadow: 0 0 0 2px var(--color-amber-dim);
 }
 
-.meter-readout {
+.multiband-meter .meter-readout {
   display: flex;
   align-items: center;
   justify-content: center;

@@ -79,14 +79,22 @@ export class LocalParamSource implements ParamSource {
  * through the existing `setParam` command. This is the single swap needed to
  * run the multiband panel against the real engine — see the task body for
  * wiring details.
+ *
+ * @param channel  — the channel id (e.g. `"guitars"`).
+ * @param block    — the block whose params we expose.
+ * @param commitFn — optional; when provided, `setValue` calls this function
+ *   instead of the module-level `setParam`. Used by tests to verify wiring
+ *   without a live engine. Signature: `(channel, blockId, param, value)`.
  */
 export class EngineParamSource implements ParamSource {
   readonly channel: string;
   readonly blockId: string;
+  readonly #commit: (channel: string, blockId: string, param: ParamId, value: number) => void;
 
-  constructor(channel: string, block: Block) {
+  constructor(channel: string, block: Block, commitFn?: (channel: string, blockId: string, param: ParamId, value: number) => void) {
     this.channel = channel;
     this.blockId = block.id;
+    this.#commit = commitFn ?? ((ch, bid, p, v) => setParam(ch, bid, p, v));
   }
 
   getValue(id: ParamId, defaultValue: number): number {
@@ -104,7 +112,7 @@ export class EngineParamSource implements ParamSource {
   }
 
   setValue(id: ParamId, value: number): void {
-    setParam(this.channel, this.blockId, id, value);
+    this.#commit(this.channel, this.blockId, id, value);
   }
 }
 

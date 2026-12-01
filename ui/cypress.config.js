@@ -22,7 +22,14 @@ export default defineConfig({
       // Must match VITE_ENGINE_URL in the `dev:e2e` script.
       enginePort: 9400,
     },
+    // The same port, readable from specs (`Cypress.expose`; Cypress 16 removed
+    // `Cypress.env()` in the browser).
+    expose: {
+      enginePort: 9400,
+    },
     setupNodeEvents(on, config) {
+      // `--expose enginePort=N` moves both ends (handy for a parallel local run).
+      if (config.expose?.enginePort) config.env.enginePort = Number(config.expose.enginePort);
       let engine = null;
       on("before:run", async () => {
         engine = await startFakeEngine({ port: config.env.enginePort });

@@ -65,36 +65,30 @@ describe("7-inch 800x480 touchscreen", () => {
   });
 
   it("every interactive control has a 44px axis and is not covered", () => {
-    cy.get(
-      ".topbar button, .topbar select, .topbar [role=slider], .block-card, .card-actions button, .block-out",
-    ).filter(":visible").each(($el) => {
-      const el = $el[0];
-      expect(bigEnough(el), `${el.className} size`).to.equal(true);
-    });
-    cy.get(".card-actions button, .block-out").each(($el) => {
-      expect(hittable($el[0]), `${$el[0].className} hit-test`).to.equal(true);
+    cy.get(".topbar button, .topbar select, .topbar [role=slider], .block-card, .grid-cell")
+      .filter(":visible")
+      .each(($el) => {
+        const el = $el[0];
+        expect(bigEnough(el), `${el.className} size`).to.equal(true);
+      });
+    cy.get(".block-card").each(($el) => {
+      expect(hittable($el[0]), `${$el[0].dataset.blockId} hit-test`).to.equal(true);
     });
   });
 
-  it("shows Bypass and Remove without hover and keeps them tabbable", () => {
-    cy.get(".card-actions button").each(($b) => {
-      expect(getComputedStyle($b[0]).opacity).to.equal("1");
-      expect($b[0].tabIndex).to.be.at.least(0);
+  it("keeps the grid at 1:1 and scrolls it, rows never overlap", () => {
+    cy.get(".channel-header").should("have.length", 4);
+    cy.get(".grid-canvas").should(($c) => {
+      expect($c[0].getBoundingClientRect().width).to.be.closeTo(1150, 0.5);
     });
-    cy.get(".channel").eq(0).find(".block-card").eq(0).find(".bypass").click();
-    cy.get(".channel").eq(0).find(".block-card").eq(0).should("have.class", "bypass");
-  });
-
-  it("fits four channel rows without overlap; strips scroll sideways", () => {
-    cy.get(".channel").should("have.length", 4);
-    cy.get(".channel").then(($ch) => {
-      const rects = [...$ch].map((c) => c.getBoundingClientRect());
+    cy.get(".chain-panel").should(($p) => {
+      expect(getComputedStyle($p[0]).overflowX).to.equal("auto");
+    });
+    cy.get(".channel-header").then(($h) => {
+      const rects = [...$h].map((c) => c.getBoundingClientRect());
       for (let i = 1; i < rects.length; i++) {
         expect(rects[i].top, `row ${i} below row ${i - 1}`).to.be.at.least(rects[i - 1].bottom - 0.5);
       }
-    });
-    cy.get(".channel .strip").each(($s) => {
-      expect(getComputedStyle($s[0]).overflowX).to.equal("auto");
     });
   });
 
@@ -105,33 +99,12 @@ describe("7-inch 800x480 touchscreen", () => {
     });
   });
 
-  it("makes a routing from the handle and shows no error", () => {
-    cy.get(".channel").eq(1).find(".block-card").first().then(($t) => {
-      cy.get(".channel").eq(0).find(".block-card").first().find(".block-out").then(($h) => {
-        const h = $h[0].getBoundingClientRect();
-        const win = $h[0].ownerDocument.defaultView;
-        const t = $t[0].getBoundingClientRect();
-        const ev = (type, x, y) =>
-          $h[0].dispatchEvent(
-            new win.PointerEvent(type, {
-              bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch",
-              clientX: x, clientY: y,
-            }),
-          );
-        ev("pointerdown", h.left + h.width / 2, h.top + h.height / 2);
-        ev("pointermove", t.left + t.width / 2, t.top + t.height / 2);
-        ev("pointerup", t.left + t.width / 2, t.top + t.height / 2);
-      });
-    });
-    cy.get(".toast, .notice, [role=alert]").should("not.exist");
-  });
-
-  it("opens the add-block picker from a channel", () => {
-    cy.get(".channel").eq(2).find(".add-block").scrollIntoView().click();
+  it("opens the add-block picker from an empty cell", () => {
+    cy.cell(2, 0).scrollIntoView().click();
     cy.get(".modal.picker").should("be.visible");
   });
 
-  it("inserts a block with a long-press drag from the rack", () => {
+  it("adds a block with a long-press drag from the rack", () => {
     cy.contains(".rack-item", /^Reverb$/).then(($row) => {
       const win = $row[0].ownerDocument.defaultView;
       const fire = (type, x, y, target) =>
@@ -142,8 +115,9 @@ describe("7-inch 800x480 touchscreen", () => {
         );
       fire("pointerdown", 100, 100, $row[0]);
       cy.wait(450, { log: false }).then(() => {
-        cy.get(".channel").eq(2).scrollIntoView().then(($ch) => {
-          const r = $ch[0].getBoundingClientRect();
+        cy.cell(0, 3).then(($c) => {
+          $c[0].scrollIntoView({ block: "center", inline: "center" });
+          const r = $c[0].getBoundingClientRect();
           const x = Math.round(r.left + r.width / 2);
           const y = Math.round(r.top + r.height / 2);
           fire("pointermove", x, y, win);
@@ -151,22 +125,30 @@ describe("7-inch 800x480 touchscreen", () => {
         });
       });
     });
-    cy.get(".channel").eq(2).find(".block-card").should("have.length", 1);
+    cy.cell(0, 3).should("have.class", "block-card").and("contain", "Reverb");
   });
 
-  it("reorders a card by drag", () => {
-    const cards = () => cy.get(".channel").eq(0).find(".block-card");
-    cards().eq(0).find(".block-name").should("have.text", "Amp");
-    cy.get(".channel").eq(0).find(".strip").then(($strip) => {
-      const r = $strip[0].getBoundingClientRect();
-      const y = Math.round(r.top + r.height / 2);
-      const startX = Math.round(r.left + 40);
-      const endX = Math.round(r.right - 5);
-      cards().eq(0).trigger("pointerdown", { pointerId: 1, button: 0, clientX: startX, clientY: y });
-      cards().eq(0).trigger("pointermove", { pointerId: 1, clientX: endX, clientY: y });
-      cards().eq(0).trigger("pointerup", { pointerId: 1 });
+  it("moves a block by a long-press drag", () => {
+    cy.get('.block-card[data-block-id="amp"]').then(($b) => {
+      const el = $b[0];
+      const win = el.ownerDocument.defaultView;
+      const fire = (type, x, y) =>
+        el.dispatchEvent(
+          new win.PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 3, pointerType: "touch", clientX: x, clientY: y,
+          }),
+        );
+      el.scrollIntoView({ block: "center", inline: "center" });
+      const a = el.getBoundingClientRect();
+      fire("pointerdown", a.left + 20, a.top + 20);
+      cy.wait(450, { log: false }).then(() => {
+        cy.cell(1, 3).then(($c) => {
+          const r = $c[0].getBoundingClientRect();
+          fire("pointermove", r.left + r.width / 2, r.top + r.height / 2);
+          fire("pointerup", r.left + r.width / 2, r.top + r.height / 2);
+        });
+      });
     });
-    cards().eq(0).find(".block-name").should("have.text", "Delay");
-    cards().eq(2).find(".block-name").should("have.text", "Amp");
+    cy.get('.block-card[data-block-id="amp"]').should("have.attr", "data-row", "1").and("have.attr", "data-col", "3");
   });
 });

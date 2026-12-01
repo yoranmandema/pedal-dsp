@@ -9,18 +9,46 @@
 //     type list), so a target decides whether to accept a drag from
 //     `dataTransfer.types` alone.
 //  2. **Pointer** (`pointerdown`/`move`/`up`) — the touch path *and* the
-//     reorder path inside a channel. Both are the same three methods; only the
-//     start condition differs (a long press vs. a drag threshold). The timing
-//     lives in `touch.ts`; the gesture itself lives in `Chain.tsx`, which owns
-//     the insertion slots.
+//     block-move path on the grid. The timing lives in `touch.ts`; the gesture
+//     itself lives in `GridCanvas.tsx`, which owns the cells.
 //  3. **Keyboard** — no gesture at all: Enter/Space on a rack row selects the
-//     type (`state.ts` `selectedBlockType`), then the channel's
-//     "Add selected block" button inserts it at the end.
+//     type (`state.ts` `selectedBlockType`), then Enter on an empty grid cell
+//     places it there.
+//
+// Moving a placed block with the mouse is a second HTML5 drag type,
+// `BLOCK_MOVE_MIME`, so a cell can tell "add" from "move" during `dragover`.
 //
 // Nothing here assumes a mouse. `touch-action: none` on the rows and cards is
 // what lets a touch drag reach `pointermove` instead of scrolling the panel.
 
 export const BLOCK_MIME = "application/x-block-type";
+/** A placed block being moved to another grid cell (mouse path). */
+export const BLOCK_MOVE_MIME = "application/x-pedal-block-move";
+
+/** What a block-move drag carries: the block and the channel it is in. */
+export interface BlockMovePayload {
+  channel: string;
+  block: string;
+}
+
+/** Whether this drag is a block move. Readable during `dragover` (types only). */
+export function isBlockMoveDrag(dt: DataTransfer | null): boolean {
+  return !!dt && Array.from(dt.types).includes(BLOCK_MOVE_MIME);
+}
+
+/** Read a block-move payload from a drop, or null if there is none. */
+export function decodeBlockMove(dt: DataTransfer | null): BlockMovePayload | null {
+  const raw = dt?.getData(BLOCK_MOVE_MIME);
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw) as Record<string, unknown>;
+    return typeof p.channel === "string" && typeof p.block === "string"
+      ? { channel: p.channel, block: p.block }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** How long a touch press must hold before it turns into a drag. */
 export const LONG_PRESS_MS = 350;

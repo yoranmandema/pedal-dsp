@@ -48,7 +48,7 @@ describe("tuner", () => {
     cy.get(".modal.tuner").should("be.visible");
 
     // Push a deliberately flat reading through the engine's test hook.
-    cy.request("POST", "http://127.0.0.1:9400/__tuner", {
+    cy.request("POST", `http://127.0.0.1:${Cypress.expose("enginePort") ?? 9400}/__tuner`, {
       active: true,
       freq: 207.0,
       note: "A",
@@ -72,7 +72,7 @@ describe("tuner", () => {
     });
 
     // Inactive: the idle body and the em dash replace the readout.
-    cy.request("POST", "http://127.0.0.1:9400/__tuner", { active: false }).then((res) => {
+    cy.request("POST", `http://127.0.0.1:${Cypress.expose("enginePort") ?? 9400}/__tuner`, { active: false }).then((res) => {
       expect(res.status).to.equal(204);
       cy.get(".tuner-idle").should("be.visible");
       cy.get(".tuner-note").should("contain", "—");
