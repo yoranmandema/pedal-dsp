@@ -7,6 +7,20 @@
 
 const MIN = 44;
 
+/** One axis of an element's box is at least the touch minimum. */
+function bigEnough(el) {
+  const r = el.getBoundingClientRect();
+  return Math.max(r.width, r.height) >= MIN - 0.5;
+}
+
+/** The topmost element at the centre of `el` is `el` itself or a child of it. */
+function hittable(el) {
+  el.scrollIntoView({ block: "center", inline: "center" });
+  const r = el.getBoundingClientRect();
+  const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!hit && (hit === el || el.contains(hit));
+}
+
 /** The top bar at any viewport has `scrollWidth <= clientWidth` and every
     direct child's right edge is within the viewport. */
 function topBarNoOverflow() {
