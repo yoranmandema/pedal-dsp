@@ -16,6 +16,7 @@ pub mod audio;
 pub mod channels;
 pub mod headless;
 pub mod host;
+pub mod input_routing;
 pub mod lifecycle;
 pub mod registry;
 pub mod models;

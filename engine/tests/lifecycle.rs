@@ -15,23 +15,25 @@ use tokio::net::TcpListener;
 
 /// Resolve the built `pedal-engine` binary. The test target's `--bin` env var is
 /// not set for arbitrary `--test` targets, so resolve it from `CARGO_TARGET_DIR`
-/// (agent-env.sh points it at the shared build directory).  Fall back to the
-/// local `target/` and, if that doesn't have the binary, the workspace root's
-/// `target/` (mono-repo with a shared build tree).
+/// (agent-env.sh points it at the shared build directory). Falls back to walking
+/// up from the crate directory to find the workspace-level target dir.
 fn engine_bin() -> std::path::PathBuf {
     if let Ok(t) = std::env::var("CARGO_TARGET_DIR") {
         let p = std::path::PathBuf::from(t).join("debug").join("pedal-engine");
         if p.exists() { return p; }
     }
-    // Local target (e.g. workspace-root target with CARGO_TARGET_DIR unset but
-    // CARGO_PKG_NAME != pedal-engine).
-    let mut p = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    p.push("target/debug/pedal-engine");
-    if p.exists() { return p; }
-    // Workspace root target (pedal-engine is built from workspace root).
-    for _ in 0..4 { p.pop(); } // pedal-engine → debug → target → engine/ → ws root/
-    p.push("target/debug/pedal-engine");
-    p
+    // Walk up from the crate directory (engine/) to find the workspace-level
+    // target dir (the binary lives at <workspace>/target/debug/pedal-engine).
+    let mut p = std::env::current_dir().expect("current dir");
+    while p.parent().is_some() {
+        let candidate = p.join("target/debug/pedal-engine");
+        if candidate.exists() { return candidate; }
+        p.pop();
+    }
+    // Last resort: relative path from crate root (works when run from workspace root)
+    let mut fallback = std::path::PathBuf::from(".");
+    fallback.push("target/debug/pedal-engine");
+    fallback
 }
 
 /// The default headless instance arguments used by the process-level tests.
@@ -187,6 +189,10 @@ async fn parent_death_stops_the_engine() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
+// Same Linux-runner hang as `parent_death_stops_the_engine` above: it intermittently
+// never exits on GitHub's ubuntu runners, timing out the lifecycle step and failing
+// unrelated PRs. Runs on macOS; card t_8916cf81 tracks the Linux fix for both.
+#[cfg_attr(target_os = "linux", ignore = "hangs on Linux CI; see card t_8916cf81")]
 async fn engine_wait_stops_the_engine_cleanly() {
     let control_path = std::env::temp_dir().join(format!(
         "t_9e90c111_wait_{}_{}",

@@ -23,7 +23,7 @@ describe("Tailwind layout contracts", () => {
   });
 
   it("renders the add-block picker as a fixed, centered modal", () => {
-    cy.get(".channel").first().find(".add-block").click();
+    cy.cell(0, 5).click();
     cy.get(".modalBackdrop").should(($backdrop) => {
       expect(getComputedStyle($backdrop[0]).position).to.equal("fixed");
       expect(getComputedStyle($backdrop[0]).display).to.equal("grid");
@@ -78,7 +78,8 @@ describe("Tailwind layout contracts", () => {
   it("lifts the toast clear of the bar at phone and desktop widths", () => {
     // The seeded `locked` block always refuses `removeBlock`.
     const reject = () => {
-      cy.get(".channel").eq(0).find(".block-card").eq(2).find(".remove").click();
+      cy.get('.block-card[data-block-id="locked"]').click();
+      cy.get("body").trigger("keydown", { key: "Delete" });
       cy.get(".toast").should("contain", "no such block");
     };
     const gapAboveBar = () => {
