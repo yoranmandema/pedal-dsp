@@ -5,7 +5,9 @@
 use crate::prelude::*;
 use crate::overdrive::{InputHpf, ToneStage};
 use pedal_dsp::{
-    Biquad, BiquadKind, DcBlocker, EnvelopeFollower, Freeverb, Fft, Lfo, PitchMode, PitchShifter, resample,
+    Biquad, BiquadKind, DcBlocker, EnvelopeFollower, Freeverb, Fft, Lfo, PitchMode, PitchShifter,
+    linear_ctrl::{LinearChain, EqConfig, TransConfig},
+    resample,
     delay::DelayLine, util::{clamp, db_to_lin, lin_to_db, mix, smoothing_coef_ms},
 };
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -3621,5 +3623,148 @@ impl Block for Nam {
         } else {
             Ok(())
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// De-Age (zero-latency linear control chain)
+// ---------------------------------------------------------------------------
+
+/// De-aging block: a zero-latency 3-band EQ + transient shaper.
+///
+/// `process` is sample-synchronous, so algorithmic delay is 0 samples — the
+/// C2.1–C2.4 null-test contract (t_2854b84c) is met out of the box. The NN
+/// de-aging model (t_abe77200, docs/design/nn-de-age-spec.md) sits behind the
+/// same `Block` interface and will replace this block once it is built.
+#[derive(Default)]
+pub struct DeAgeBlock {
+    chain: LinearChain,
+}
+
+impl DeAgeBlock {
+    /// Create a fresh DeAgeBlock with flat EQ and zero transient boost.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Block for DeAgeBlock {
+    fn spec(&self) -> BlockSpec {
+        BlockSpec {
+            id: "mod.de-age",
+            name: "De-Age",
+            category: Category::Modelling,
+            inputs: vec![PortSpec::audio("in")],
+            outputs: vec![PortSpec::audio("out")],
+            params: vec![
+                ParamSpec {
+                    id: "low",
+                    name: "Low",
+                    unit: Unit::Decibels,
+                    min: -24.0,
+                    max: 24.0,
+                    default: 0.0,
+                    curve: Curve::AmpGain,
+                },
+                ParamSpec {
+                    id: "mid",
+                    name: "Mid",
+                    unit: Unit::Decibels,
+                    min: -24.0,
+                    max: 24.0,
+                    default: 0.0,
+                    curve: Curve::AmpGain,
+                },
+                ParamSpec {
+                    id: "high",
+                    name: "High",
+                    unit: Unit::Decibels,
+                    min: -24.0,
+                    max: 24.0,
+                    default: 0.0,
+                    curve: Curve::AmpGain,
+                },
+                ParamSpec {
+                    id: "boost",
+                    name: "Transient boost",
+                    unit: Unit::Linear,
+                    min: 0.0,
+                    max: 4.0,
+                    default: 0.0,
+                    curve: Curve::Linear,
+                },
+                ParamSpec {
+                    id: "intensity",
+                    name: "Intensity",
+                    unit: Unit::Linear,
+                    min: 0.0,
+                    max: 1.0,
+                    default: 0.0,
+                    curve: Curve::Linear,
+                },
+            ],
+            controls_in: vec![],
+            controls_out: vec![],
+        }
+    }
+
+    fn prepare(&mut self, sample_rate: f32, _max_block: usize) -> Result<(), BlockError> {
+        self.chain.design(sample_rate, EqConfig::transparent(), TransConfig::transparent());
+        self.chain.enabled = true;
+        Ok(())
+    }
+
+    fn process(&mut self, ctx: &mut BlockCtx<'_>) -> Result<(), BlockError> {
+        if ctx.inputs.is_empty() {
+            return Ok(());
+        }
+        // Read parameters into the chain config.
+        let low = ctx.param(0);  // low dB
+        let mid = ctx.param(1);  // mid dB
+        let high = ctx.param(2); // high dB
+        let boost = ctx.param(3); // transient boost
+        let intensity = ctx.param(4); // intensity
+
+        // Rebuild the EQ config with current param values.
+        self.chain.design(ctx.sample_rate,
+            EqConfig {
+                low_gain_db: low,
+                mid_gain_db: mid,
+                high_gain_db: high,
+                ..EqConfig::transparent()
+            },
+            TransConfig {
+                amount: boost / 4.0,
+                intensity,
+                ..TransConfig::transparent()
+            }
+        );
+        self.chain.enabled = intensity > 0.0;
+
+        // Process each input buffer into its corresponding output.
+        for (i, out) in ctx.outputs.iter_mut().enumerate() {
+            let n = ctx.n.min(out.len());
+            if i < ctx.inputs.len() {
+                let inp = &ctx.inputs[i];
+                let len = n.min(inp.len());
+                out[..len].copy_from_slice(&inp[..len]);
+                self.chain.process_slice(&mut out[..len]);
+            } else {
+                out[..n].fill(0.0);
+            }
+        }
+        Ok(())
+    }
+
+    fn reset(&mut self) {
+        self.chain.reset();
+    }
+
+    fn latency_samples(&self) -> u32 {
+        0
+    }
+
+    fn configure(&mut self, _key: &str, _value: &str) -> Result<(), BlockError> {
+        Ok(())
     }
 }
