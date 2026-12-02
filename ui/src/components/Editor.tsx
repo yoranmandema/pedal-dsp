@@ -12,6 +12,7 @@ import { MultibandCompressorEditor } from "./MultibandCompressorEditor";
 import { ParametricEQ } from "./ParametricEQ";
 import { GainStagingBlock } from "./GainStagingBlock";
 import { SmartNoiseGateEditor } from "./SmartNoiseGateEditor";
+import { AmpEditor } from "./AmpEditor";
 import { blockTheme } from "../themes";
 
 /** Format a parameter value with the unit the engine declares. */
@@ -226,6 +227,22 @@ export function Editor() {
 
   if (block.type === "time.looper") {
     return <LooperEditor />;
+  }
+  if (block.type === "amp.basic") {
+    return (
+      <footer
+        class="editor relative row-start-3 col-start-1 grid grid-cols-[minmax(0,var(--ui-id-w))_minmax(0,1fr)] items-center gap-3 border-t border-line bg-linear-to-b from-[#1a1b21] to-[#14151a] p-4 min-h-0 max-h-[62vh] portrait:max-h-[32vh] overflow-y-auto overscroll-contain desk:h-[var(--ui-bar)] desk:min-h-[var(--ui-bar)] desk:max-h-none desk:overflow-visible phone:grid-cols-1 phone:items-start"
+      >
+        <AmpEditor
+          type={block.type}
+          block={block}
+          channel={sel.channel}
+          params={params}
+          value={block.params}
+          onChange={(ch, bl, param, v) => void setParam(ch, bl, param, v)}
+        />
+      </footer>
+    );
   }
   if (block.type === "fuzz.fuzz") {
     return <FuzzEditor channel={sel.channel} block={block} spec={spec} />;
