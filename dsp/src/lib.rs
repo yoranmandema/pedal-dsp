@@ -18,6 +18,7 @@
 //! - [`lfo`]     — modulation sources
 //! - [`reverb`]  — Freeverb (combs + allpasses)
 //! - [`dc_blocker`] — remove DC offset before/after processing
+//! - [`linear_ctrl`] — multi-band EQ + transient shaping (zero-latency linear chain)
 //!
 //! Every processor follows the same shape: `new`/`default`, `process`, `reset`.
 
@@ -27,6 +28,7 @@
 pub mod biquad;
 pub mod chain;
 pub mod dc_blocker;
+pub mod linear_ctrl;
 pub mod delay;
 pub mod envelope;
 pub mod fft;
@@ -46,6 +48,7 @@ pub mod one_pole;
 pub use biquad::{Biquad, BiquadKind, StereoBiquad};
 pub use chain::EffectChain;
 pub use dc_blocker::DcBlocker;
+pub use linear_ctrl::{EqConfig, LinearChain, MultiBandEq, TransConfig, TransientShaper};
 pub use delay::{DelayLine, FeedbackDelay, PitchMode, PitchShifter};
 pub use envelope::{Adsr, EnvelopeFollower};
 pub use fft::Fft;
