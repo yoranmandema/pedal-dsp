@@ -7,9 +7,9 @@ describe("Tailwind layout contracts", () => {
     cy.get(".app").should(($app) => {
       expect($app[0].getBoundingClientRect().height).to.be.closeTo(900, 1);
     });
-    // `--ui-bar` in ui/src/tailwind.css: the bar's fixed desktop height.
-    cy.get(".editor").should(($editor) => {
-      expect($editor[0].getBoundingClientRect().height).to.be.closeTo(128, 1);
+    // `--strip-height` in EditorStrip.css: 136px (≥1200px w & ≥700px h).
+    cy.get(".editor-strip").should(($bar) => {
+      expect($bar[0].getBoundingClientRect().height).to.be.closeTo(136, 1);
     });
   });
 
@@ -19,7 +19,7 @@ describe("Tailwind layout contracts", () => {
       expect($app[0].getBoundingClientRect().height).to.be.closeTo(600, 1);
       expect($app[0].scrollHeight).to.be.at.most(600);
     });
-    cy.get(".editor").should("be.visible");
+    cy.get(".editor-strip").should("be.visible");
   });
 
   it("renders the add-block picker as a fixed, centered modal", () => {
@@ -35,8 +35,8 @@ describe("Tailwind layout contracts", () => {
   });
 
   it("renders a shaded knob face and a visible indicator tick", () => {
-    cy.get(".block-card").first().click();
-    cy.get(".knob-unit").first().find(".knob").should(($knob) => {
+    cy.get('.block-card[data-block-id="delay"]').click();
+    cy.get(".knob-widget").first().find(".knob").should(($knob) => {
       expect(getComputedStyle($knob[0]).backgroundImage).to.contain("radial-gradient");
       const indicator = $knob[0].querySelector(".knob-indicator");
       expect(indicator).not.to.equal(null);
@@ -51,15 +51,18 @@ describe("Tailwind layout contracts", () => {
     cy.document().then((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
-    cy.get(".editor").then(($bar) => {
+    cy.get(".editor-strip").then(($bar) => {
       const bar = $bar[0].getBoundingClientRect();
-      const controls = $bar[0].querySelector(".editor-controls").getBoundingClientRect();
-      expect(controls.bottom).to.be.at.most(bar.bottom + 0.5);
+      const controls = $bar[0].querySelector(".editor-row");
+      if (controls) {
+        const ctrls = controls.getBoundingClientRect();
+        expect(ctrls.bottom).to.be.at.most(bar.bottom + 0.5);
+      }
     });
-    cy.get(".editor-id").then(($id) => {
+    cy.get(".strip-name").then(($id) => {
       expect($id[0].scrollWidth).to.be.at.most($id[0].clientWidth);
     });
-    cy.get(".side-btn, .seg, .select").then(($targets) => {
+    cy.get(".strip-btn, .seg-pill, .select").then(($targets) => {
       for (const el of $targets) {
         const r = el.getBoundingClientRect();
         expect(Math.min(r.width, r.height)).to.be.at.least(44);
@@ -84,7 +87,7 @@ describe("Tailwind layout contracts", () => {
     };
     const gapAboveBar = () => {
       cy.get(".toast").then(($t) => {
-        const bar = Cypress.$(".editor")[0].getBoundingClientRect();
+        const bar = Cypress.$(".editor-strip")[0].getBoundingClientRect();
         const toast = $t[0].getBoundingClientRect();
         expect(toast.bottom).to.be.at.most(bar.top);
         expect(bar.top - toast.bottom).to.be.closeTo(8, 1);

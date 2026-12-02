@@ -115,7 +115,7 @@ describe("grid canvas", () => {
       expect(calls[0]).to.include({ channel: "ch3", type: "dist.overdrive", col: 3 });
     });
     cy.cell(2, 3).should("have.class", "block-card").and("have.class", "selected").and("contain", "Overdrive");
-    cy.get(".editor-name").should("contain", "Overdrive");
+    cy.get(".strip-name").should("contain", "Overdrive");
   });
 
   it("I2: dropping a block on an empty cell in another row moves it there", () => {
@@ -167,7 +167,7 @@ describe("grid canvas", () => {
 
   it("I3: click, Enter and Space select a block", () => {
     cy.get('.block-card[data-block-id="amp"]').click().should("have.class", "selected");
-    cy.get(".editor-name").should("contain", "Amp");
+    cy.get(".strip-name").should("contain", "Amp");
     cy.get('.block-card[data-block-id="delay"]').focus().trigger("keydown", { key: "Enter" });
     cy.get('.block-card[data-block-id="delay"]').should("have.class", "selected");
     cy.get('.block-card[data-block-id="drive"]').focus().trigger("keydown", { key: " " });
