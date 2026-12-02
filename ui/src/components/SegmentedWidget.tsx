@@ -1,0 +1,38 @@
+/**
+ * SegmentedWidget — pill selector for choice (enum) parameters, compact form.
+ *
+ * Fixed min-width 80 px, fits within the 136/112 px strip height.
+ * Shows label above, pills row below. Touch target ≥ 44 px per pill.
+ */
+
+import type { ParamSpec } from "../protocol";
+
+export interface SegmentedWidgetProps {
+  param: ParamSpec;
+  value: number;
+  onChange: (v: number) => void;
+}
+
+export function SegmentedWidget({ param, value, onChange }: SegmentedWidgetProps) {
+  if (param.kind !== "choice") return null;
+  const choices = param.choices ?? [];
+  if (choices.length === 0) return null;
+  const current = Math.min(choices.length - 1, Math.max(0, Math.round(value)));
+
+  return (
+    <div class="segmented-widget">
+      <span class="seg-label">{param.name}</span>
+      <div class="seg-pills">
+        {choices.map((label, i) => (
+          <button
+            key={i}
+            class={`seg-pill ${i === current ? "on" : ""}`}
+            onClick={() => onChange(i)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
