@@ -52,15 +52,13 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
     }
 }
 
-/// Helper: accept the engine's control-pipe connection, signal the stream,
-/// drop the stream, and then drop the listener. On Linux the accepted stream
-/// will only see EOF when *all* write ends of the socket are closed — the
-/// listener's socket must be dropped, not just the accepted stream.
+/// Helper: accept and close the control pipe so the engine sees EOF.
+/// On Linux the listener must be dropped (not just the accepted stream).
 fn accept_and_close_control_pipe(listener: UnixListener) -> std::io::Result<()> {
     let (stream, _addr) = listener.accept()?;
     stream.shutdown(std::net::Shutdown::Both).ok();
-    // Drop stream, then drop listener so the engine sees EOF on Linux.
     drop(stream);
+    drop(listener);
     Ok(())
 }
 
@@ -138,8 +136,9 @@ async fn parent_death_stops_the_engine() {
     ));
     let listener = UnixListener::bind(&control_path).expect("control pipe");
 
-    let mut cmd = Command::new(engine_bin());
-    cmd.arg("--headless")
+    use tokio::process::Command as TokioCommand;
+    let child = TokioCommand::new(engine_bin())
+        .arg("--headless")
         .arg("--port")
         .arg("0")
         .arg("--instance")
@@ -147,23 +146,23 @@ async fn parent_death_stops_the_engine() {
         .arg("--control-pipe")
         .arg(&control_path)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let child = cmd.spawn().expect("spawn engine");
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("spawn engine");
 
-    // The engine is a client of the control pipe; the test is the listener
-    // (the shell's side). Accept the connection and signal shutdown so the
-    // engine sees a clean EOF on its read half (same pattern used by the
-    // `engine_wait_stops_the_engine_cleanly` test).  On Linux a bare `drop()`
-    // does not always trigger EOF, so we call `shutdown(Shutdown::Both)` first.
+    // Accept the connection, close the stream, then drop the listener.
+    // This triggers EOF on the engine's control pipe, causing it to tear
+    // down and exit. On Linux the listener must be dropped (not just the
+    // accepted stream) so the pipe is fully closed.
     accept_and_close_control_pipe(listener).expect("accept and close control pipe");
 
     let out = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        tokio::task::spawn_blocking(move || child.wait_with_output()),
+        child.wait_with_output(),
     )
     .await
     .expect("child should exit within timeout")
-    .expect("spawn_blocking should not panic")
     .expect("child wait_with_output should not fail");
     assert!(out.status.success(), "engine should exit 0 after parent death");
     let _ = std::fs::remove_file(&control_path);
