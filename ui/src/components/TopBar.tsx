@@ -70,7 +70,7 @@ export function TopBar() {
 
   // Detect narrow width to collapse preset slots.
   const [narrow, setNarrow] = useState(false);
-  const checkNarrow = () => setNarrow(window.innerWidth < 900);
+  const checkNarrow = () => setNarrow(window.innerWidth < 1180);
   useEffect(() => {
     checkNarrow();
     window.addEventListener("resize", checkNarrow, { passive: true });

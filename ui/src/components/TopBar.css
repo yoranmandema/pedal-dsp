@@ -59,7 +59,7 @@
 /* ---- Preset slots below 900px ---- */
 
 /* Below 900px: hide individual slot boxes, show them as text on the nav button */
-@media (max-width: 899px) {
+@media (max-width: 1179px) {
   .slots-row {
     display: none;
   }

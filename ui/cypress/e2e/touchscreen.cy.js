@@ -1,21 +1,33 @@
 // 7" 800x480 touchscreen layout (US-3.4). Every control must be a real touch
 // target that nothing else covers, with no hover-only affordance and no
 // sideways overflow.
+//
+// Overflow assertions across viewports (defect #3): every width ensures the
+// document and top bar never overflow their client area.
 
 const MIN = 44;
 
-/** One axis of an element's box is at least the touch minimum. */
-function bigEnough(el) {
-  const r = el.getBoundingClientRect();
-  return Math.max(r.width, r.height) >= MIN - 0.5;
-}
-
-/** The topmost element at the centre of `el` is `el` itself or a child of it. */
-function hittable(el) {
-  el.scrollIntoView({ block: "center", inline: "center" });
-  const r = el.getBoundingClientRect();
-  const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return !!hit && (hit === el || el.contains(hit));
+/** The top bar at any viewport has `scrollWidth <= clientWidth` and every
+    direct child's right edge is within the viewport. */
+function topBarNoOverflow() {
+  cy.document().then((doc) => {
+    // No document-level sideways overflow at all.
+    expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+  });
+  cy.get(".topbar").then(($bar) => {
+    const bar = $bar[0];
+    // Top bar never overflows its own width.
+    expect(bar.scrollWidth).to.be.at.most(bar.clientWidth);
+    // Every direct child fits inside the viewport.
+    cy.window().then((win) => {
+      const innerWidth = win.innerWidth;
+      const children = [...bar.children];
+      for (const child of children) {
+        const r = child.getBoundingClientRect();
+        expect(r.right, child.className).to.be.at.most(innerWidth + 0.5);
+      }
+    });
+  });
 }
 
 describe("7-inch 800x480 touchscreen", () => {
@@ -28,6 +40,16 @@ describe("7-inch 800x480 touchscreen", () => {
     cy.document().then((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
+    cy.get(".topbar").then(($bar) => {
+      expect($bar[0].scrollWidth).to.be.at.most($bar[0].clientWidth);
+      cy.window().then((win) => {
+        const innerWidth = win.innerWidth;
+        [...$bar[0].children].forEach((child) => {
+          const r = child.getBoundingClientRect();
+          expect(r.right, child.className).to.be.at.most(innerWidth + 0.5);
+        });
+      });
+    });
   });
 
   it("keeps the top bar to two rows with a usable preset nav", () => {
@@ -35,7 +57,7 @@ describe("7-inch 800x480 touchscreen", () => {
       expect($bar[0].getBoundingClientRect().height).to.be.at.most(2 * 58 + 24);
       expect($bar[0].scrollWidth).to.be.at.most($bar[0].clientWidth);
     });
-    cy.get(".slots").should("not.be.visible");
+    cy.get(".slots-row").should("not.be.visible");
     cy.get(".preset .nav").each(($b) => {
       const r = $b[0].getBoundingClientRect();
       expect(r.width, "nav width").to.be.at.least(MIN - 0.5);
@@ -51,17 +73,22 @@ describe("7-inch 800x480 touchscreen", () => {
     cy.get(".modal").should("be.visible");
   });
 
-  it("folds meters, load and latency into one DSP popover", () => {
-    cy.get(".dsp-inline").should("not.be.visible");
-    cy.get(".dsp-popover").should("not.exist");
-    cy.get(".dsp-btn").click();
-    cy.get(".dsp-popover").should("be.visible").within(() => {
-      cy.get(".meter").should("have.length", 2);
-      cy.get(".latency").should("exist");
-      cy.get(".buffer-select select").should("exist");
+  it("opens the Settings popover from the gear button", () => {
+    cy.get(".settings-gear").click();
+    cy.get(".settings-popover").should("be.visible").within(() => {
+      cy.get("span:contains('Settings')").should("exist");
+      // Latency section with IN / TOT
+      cy.get("span:contains('Latency')").should("exist");
+      cy.get("span:contains('IN')").should("exist");
+      cy.get("span:contains('TOT')").should("exist");
+      // Buffer size selector
+      cy.get("span:contains('Buffer size')").should("exist");
+      cy.get("select").should("exist");
+      // Models Browser link
+      cy.get(".models-btn").should("exist");
     });
-    cy.get(".dsp-btn").click();
-    cy.get(".dsp-popover").should("not.exist");
+    cy.get(".settings-gear").click();
+    cy.get(".settings-popover").should("not.be.visible");
   });
 
   it("every interactive control has a 44px axis and is not covered", () => {
@@ -150,5 +177,20 @@ describe("7-inch 800x480 touchscreen", () => {
       });
     });
     cy.get('.block-card[data-block-id="amp"]').should("have.attr", "data-row", "1").and("have.attr", "data-col", "3");
+  });
+});
+
+/** Document and top bar must never overflow sideways at tablet or desktop widths. */
+describe("overflow at wider viewports", () => {
+  it("1024x600: no document or top-bar overflow", () => {
+    cy.viewport(1024, 600);
+    cy.boot();
+    topBarNoOverflow();
+  });
+
+  it("1440x900: no document or top-bar overflow", () => {
+    cy.viewport(1440, 900);
+    cy.boot();
+    topBarNoOverflow();
   });
 });
