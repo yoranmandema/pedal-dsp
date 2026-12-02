@@ -104,8 +104,8 @@ fn test_de_age_click_free_bypass() {
         buf
     };
 
-    // Set to mix=100% and process second half
-    ex.set_param_real("da", "mix", 1.0).unwrap();
+    // Set to intensity=100% and process second half
+    ex.set_param_real("da", "intensity", 1.0).unwrap();
 
     let mut out2 = Vec::new();
     for chunk in input[input.len() / 2..].chunks(BLOCK) {
@@ -185,7 +185,7 @@ fn test_de_age_spec() {
     assert!(param_ids.contains(&"mid"));
     assert!(param_ids.contains(&"high"));
     assert!(param_ids.contains(&"boost"));
-    assert!(param_ids.contains(&"mix"));
+    assert!(param_ids.contains(&"intensity"));
 
     assert_eq!(spec.inputs.len(), 1);
     assert_eq!(spec.inputs[0].name, "in");
@@ -204,11 +204,11 @@ fn test_de_age_params_roundtrip() {
         "low param should round-trip (got {v})"
     );
 
-    ex.set_param_real("da", "mix", 1.0).unwrap();
-    let v = ex.param_real("da", "mix").unwrap();
+    ex.set_param_real("da", "intensity", 1.0).unwrap();
+    let v = ex.param_real("da", "intensity").unwrap();
     assert!(
         (v - 1.0).abs() < 0.001,
-        "mix param should round-trip (got {v})"
+        "intensity param should round-trip (got {v})"
     );
 }
 
