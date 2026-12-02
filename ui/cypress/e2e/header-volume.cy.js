@@ -24,7 +24,7 @@ describe("header volume knobs", () => {
     // The first header knob is the first child of the top bar.
     cy.get(".topbar").children().first().should("have.class", "header-knob");
     // The last header knob is the last child of the top-right area.
-    cy.get(".top-right").children().last().should("have.class", "header-knob");
+    cy.get(".topbar-right").children().last().should("have.class", "header-knob");
   });
 
   it("has no channel volume slider (channel trim lives in the grid's channel headers)", () => {
