@@ -52,11 +52,14 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
     }
 }
 
-/// Helper: accept the engine's control-pipe connection, signal both ends,
-/// and drop the stream so the engine sees EOF on its read half.
-fn accept_and_close_control_pipe(listener: &UnixListener) -> std::io::Result<()> {
+/// Helper: accept the engine's control-pipe connection, signal the stream,
+/// drop the stream, and then drop the listener. On Linux the accepted stream
+/// will only see EOF when *all* write ends of the socket are closed — the
+/// listener's socket must be dropped, not just the accepted stream.
+fn accept_and_close_control_pipe(listener: UnixListener) -> std::io::Result<()> {
     let (stream, _addr) = listener.accept()?;
     stream.shutdown(std::net::Shutdown::Both).ok();
+    // Drop stream, then drop listener so the engine sees EOF on Linux.
     drop(stream);
     Ok(())
 }
@@ -152,7 +155,7 @@ async fn parent_death_stops_the_engine() {
     // engine sees a clean EOF on its read half (same pattern used by the
     // `engine_wait_stops_the_engine_cleanly` test).  On Linux a bare `drop()`
     // does not always trigger EOF, so we call `shutdown(Shutdown::Both)` first.
-    accept_and_close_control_pipe(&listener).expect("accept and close control pipe");
+    accept_and_close_control_pipe(listener).expect("accept and close control pipe");
 
     let out = tokio::time::timeout(
         std::time::Duration::from_secs(10),
