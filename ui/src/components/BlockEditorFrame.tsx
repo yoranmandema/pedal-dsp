@@ -18,6 +18,8 @@ export interface BlockEditorFrameProps {
   }) => JSX.Element;
   defaultControl?: (p: ParamSpec, value: number, onChange: (v: number) => void) => JSX.Element;
   className?: string;
+  /** URL to render as the block faceplate artwork background. */
+  artURL?: string;
   /** Block category, needed for theming. Optional — falls back to "Utility". */
   category?: Category;
 }
@@ -83,6 +85,7 @@ export function BlockEditorFrame({
   children,
   defaultControl,
   className,
+  artURL,
   category: inputCategory,
 }: BlockEditorFrameProps) {
   // Bypass state from the global state signal (reactive).
@@ -171,6 +174,10 @@ export function BlockEditorFrame({
       <div
         class="block-artwork"
         style={{
+          backgroundColor: theme.palette.base,
+          backgroundImage: artURL ?? undefined,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
           position: "absolute",
           inset: "0",
           pointerEvents: "none",
