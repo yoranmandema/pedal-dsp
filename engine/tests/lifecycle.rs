@@ -204,6 +204,10 @@ async fn engine_wait_stops_the_engine_cleanly() {
     let mut stream = listener.accept().expect("engine connected").0;
     stream.write_all(b"engine.wait\n").expect("write shutdown command");
     stream.shutdown(Shutdown::Both).ok();
+    // On macOS the engine must see EOF to flush its `ready` message and exit.
+    // The listener's socket fd keeps the pipe alive, so we must drop it now.
+    drop(stream);
+    drop(listener);
     let out = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         tokio::task::spawn_blocking(move || child.wait_with_output()),
