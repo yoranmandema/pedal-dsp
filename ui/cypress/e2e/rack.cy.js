@@ -8,24 +8,26 @@ describe("block rack", () => {
   it("groups the catalogue by category in display order", () => {
     cy.get(".block-list h2")
       .then(($h) => [...$h].map((el) => el.textContent.trim()))
-      .should("deep.equal", ["Modelling", "Distortion", "Tone", "Dynamics", "Time", "Modulation", "Pitch", "Utility"]);
+      // Display order, skipping categories the registry has no blocks for.
+      .should("deep.equal", ["Modelling", "Distortion", "Tone", "Time", "Pitch", "Utility"]);
   });
 
   it("adds a block to the first channel when its row is clicked", () => {
-    cy.get(".channel").eq(0).find(".block-card").should("have.length", 3);
+    cy.get('.block-card[data-row="0"]').should("have.length", 3);
 
     cy.contains(".rack-item", /^Delay$/).click();
 
-    cy.get(".channel").eq(0).find(".block-card").should("have.length", 4);
-    cy.get(".channel").eq(0).find(".block-card").eq(3).should("contain", "Delay");
+    cy.get('.block-card[data-row="0"]').should("have.length", 4);
+    // The engine picks the next free column after the right-most block.
+    cy.cell(0, 3).should("have.class", "block-card").and("contain", "Delay");
   });
 
   it("offers every registry block exactly once", () => {
     cy.get(".rack-item").then(($items) => {
       const names = [...$items].map((el) => el.textContent.trim());
-      expect(names).to.have.length(12);
+      expect(names).to.have.length(14);
       expect(new Set(names).size).to.equal(names.length);
-      expect(names).to.include("Chorus");
+      expect(names).to.include("Pitch Whammy");
     });
   });
 });

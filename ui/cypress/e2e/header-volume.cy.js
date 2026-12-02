@@ -24,13 +24,11 @@ describe("header volume knobs", () => {
     // The first header knob is the first child of the top bar.
     cy.get(".topbar").children().first().should("have.class", "header-knob");
     // The last header knob is the last child of the top-right area.
-    cy.get(".top-right").children().last().should("have.class", "header-knob");
+    cy.get(".topbar-right").children().last().should("have.class", "header-knob");
   });
 
-  it("has no channel volume slider or input source toggle", () => {
-    // The per-stack controls are gone everywhere.
-    cy.get(".channel-head input[type=range]").should("not.exist");
-    cy.get(".channel-head .mini").should("not.exist");
+  it("has no channel volume slider (channel trim lives in the grid's channel headers)", () => {
+    cy.get(".channel-header input[type=range]").should("not.exist");
   });
 
   it("dragging the Input knob raises its readout by 8.4 dB", () => {

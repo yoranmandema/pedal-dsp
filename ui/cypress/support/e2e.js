@@ -11,21 +11,47 @@ Cypress.Commands.add("boot", () => {
       // The preset browser confirms deletions. Accept them deterministically
       // instead of depending on Cypress's dialog handling.
       win.confirm = () => true;
+      // Record every engine request the app sends, so a spec can assert the
+      // exact command and arguments (`cy.sent`).
+      win.__sent = [];
+      const send = win.WebSocket.prototype.send;
+      win.WebSocket.prototype.send = function (data) {
+        try {
+          const msg = JSON.parse(data);
+          if (msg && msg.type === "req") win.__sent.push({ cmd: msg.cmd, args: msg.args ?? {} });
+        } catch {
+          /* not JSON: not ours */
+        }
+        return send.call(this, data);
+      };
     },
   });
   cy.get(".topbar", { timeout: 15000 }).should("exist");
 });
+
+/** Switch the fake engine's seed (sticks until switched back). */
+Cypress.Commands.add("seed", (name) => {
+  cy.request("POST", `http://127.0.0.1:${Cypress.expose("enginePort") ?? 9400}/__seed`, { name });
+});
+
+/** The args of every `cmd` request sent since boot (yields an array). */
+Cypress.Commands.add("sent", (cmd) =>
+  cy.window().then((win) => (win.__sent ?? []).filter((m) => m.cmd === cmd).map((m) => m.args)),
+);
+
+/** The grid element at (row, col): a `.block-card` or an empty `.grid-cell`. */
+Cypress.Commands.add("cell", (row, col) =>
+  cy.get(`.grid-canvas [data-row="${row}"][data-col="${col}"]`),
+);
 
 Cypress.Commands.add("openPresetBrowser", () => {
   cy.get(".presets-open").click();
   cy.get(".modal").should("be.visible");
 });
 
-/** Click a block card in a channel row and wait for the editor to show it. */
+/** Click the n-th block (in column order) of a grid row and wait for the editor. */
 Cypress.Commands.add("selectBlock", (channelIndex, blockIndex) => {
-  cy.get(".channel")
-    .eq(channelIndex)
-    .find(".block-card")
+  cy.get(`.block-card[data-row="${channelIndex}"]`)
     .eq(blockIndex)
     .click();
   cy.get(".editor-name").should("exist");

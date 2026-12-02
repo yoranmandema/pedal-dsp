@@ -1,5 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 
+import { openGainStaging } from "../state";
+
 interface HeaderKnobProps {
   label: string;
   value: number;
@@ -7,6 +9,8 @@ interface HeaderKnobProps {
   max: number;
   defaultValue?: number;
   onChange: (v: number) => void;
+  /** When true, render a compact "GS" trigger button beside the knob. */
+  gsTrigger?: boolean;
 }
 
 /**
@@ -24,6 +28,7 @@ export function HeaderKnob({
   max,
   defaultValue,
   onChange,
+  gsTrigger,
 }: HeaderKnobProps) {
   const [dragging, setDragging] = useState(false);
   const start = useRef({ y: 0, v: 0 });
@@ -84,8 +89,18 @@ export function HeaderKnob({
         }
       }}
     >
+      {/* GS trigger — dark, subtle, rounded; 1.05× scale on hover. */}
+      {gsTrigger && (
+        <button
+          class="flex items-center justify-center rounded-md bg-[#2f323b] px-1.5 py-1 text-[9px] font-bold tracking-widest text-muted transition-transform hover:scale-[1.05]"
+          onClick={() => openGainStaging()}
+          title="Gain Staging"
+        >
+          GS
+        </button>
+      )}
       <div
-        class="knob relative size-[var(--ui-touch)] rounded-full bg-[radial-gradient(circle_at_34%_28%,#454956,#1a1b20_72%)] shadow-knob cursor-ns-resize touch-none"
+        class="knob relative flex-shrink-0 size-[var(--ui-touch)] rounded-full bg-[radial-gradient(circle_at_34%_28%,#454956,#1a1b20_72%)] shadow-knob cursor-ns-resize touch-none"
         style={{ "--angle": `${angle}deg` }}
         onPointerDown={down}
         onPointerMove={move}
@@ -133,15 +148,15 @@ export function HeaderKnob({
           class={`knob-indicator absolute left-1/2 top-[9.26%] h-[33.33%] w-[5.56%] -translate-x-1/2 origin-[50%_122.22%] rounded-sm shadow-[0_0_4px_rgba(0,0,0,0.8)] ${dragging ? "bg-amber" : "bg-[#f4f6fa]"}`}
           style={{ transform: `translateX(-50%) rotate(${angle}deg)` }}
         />
-        {/* Label and readback sit beside the face; they collapse out below
-            820 px (the `compact` variant) so only the face remains. */}
-        <span class="flex flex-col gap-0.5 leading-none compact:hidden pointer-events-none">
-          <span class="text-[9px] tracking-[0.6px] text-muted font-semibold uppercase">
-            {label}
-          </span>
-          <span class="text-[11px] tabular-nums text-text">
-            {value.toFixed(1)} dB
-          </span>
+      </div>
+      {/* Label and readback rendered beside the face (not overlaying it) so they
+          always fit inside the 56 px bar row. */}
+      <div class="flex flex-col justify-center compact:hidden pointer-events-none">
+        <span class="text-[9px] tracking-[0.6px] text-muted font-semibold uppercase leading-none">
+          {label}
+        </span>
+        <span class="text-[11px] tabular-nums text-text leading-none">
+          {value.toFixed(1)} dB
         </span>
       </div>
     </div>

@@ -12,7 +12,8 @@
 /**
  * One band's meter values as produced by the engine (extended `Meters`, see
  * docs/design/multiband-compressor.md §7): `gr_db` is the peak gain reduction
- * of the band (dB, negative = reduction), `out_db` the peak output level (dBFS).
+ * of the band (positive dB = reduction amount, 0 = no reduction),
+ * `out_db` the peak output level (dBFS).
  */
 export interface MultibandMeter {
   band: string;
@@ -23,8 +24,8 @@ export interface MultibandMeter {
 /**
  * Smooth a peak value with fast attack / slow release.
  *
- * @param current  last displayed value (dB; negative = reduction)
- * @param target   raw peak value to move toward (dB)
+ * @param current  last displayed value (negated; negative = reduction)
+ * @param target   raw peak value to move toward (negated; positive = reduction)
  * @param dt       elapsed seconds since the last call (must be <= 0.1)
  * @param attackMs attack time constant in milliseconds (default 10)
  * @param releaseMs release time constant in milliseconds (default 120)
@@ -51,8 +52,12 @@ export const GR_DB_MIN = -60;
 /** The multiband compressor's per-band gain-reduction meter range (dB). */
 export const GR_DB_MAX = 0;
 
-/** Convert a raw gain-reduction dB value into a 0..100 percent track fill. */
+/** Convert a raw gain-reduction dB value into a 0..100 percent track fill.
+ *
+ * 0 dB (no reduction) → 0 %, -60 dB (full reduction) → 100 %.
+ * The CSS meter-fill uses `top: 0` so height grows downward from the top.
+ */
 export function grDbToPercent(grDb: number, min = GR_DB_MIN, max = GR_DB_MAX): number {
   const v = Math.max(min, Math.min(max, grDb));
-  return ((v - min) / (max - min)) * 100;
+  return ((max - v) / (max - min)) * 100;
 }

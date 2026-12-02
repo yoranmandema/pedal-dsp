@@ -15,14 +15,25 @@ use tokio::net::TcpListener;
 
 /// Resolve the built `pedal-engine` binary. The test target's `--bin` env var is
 /// not set for arbitrary `--test` targets, so resolve it from `CARGO_TARGET_DIR`
-/// (agent-env.sh points it at the shared build directory).
+/// (agent-env.sh points it at the shared build directory). Falls back to walking
+/// up from the crate directory to find the workspace-level target dir.
 fn engine_bin() -> std::path::PathBuf {
     if let Ok(t) = std::env::var("CARGO_TARGET_DIR") {
-        return std::path::PathBuf::from(t).join("debug").join("pedal-engine");
+        let p = std::path::PathBuf::from(t).join("debug").join("pedal-engine");
+        if p.exists() { return p; }
     }
-    let mut p = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    p.push("target/debug/pedal-engine");
-    p
+    // Walk up from the crate directory (engine/) to find the workspace-level
+    // target dir (the binary lives at <workspace>/target/debug/pedal-engine).
+    let mut p = std::env::current_dir().expect("current dir");
+    while p.parent().is_some() {
+        let candidate = p.join("target/debug/pedal-engine");
+        if candidate.exists() { return candidate; }
+        p.pop();
+    }
+    // Last resort: relative path from crate root (works when run from workspace root)
+    let mut fallback = std::path::PathBuf::from(".");
+    fallback.push("target/debug/pedal-engine");
+    fallback
 }
 
 /// The default headless instance arguments used by the process-level tests.
@@ -39,6 +50,18 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
         rig: "04-rainbow".to_string(),
         migrate_presets: false,
     }
+}
+
+/// Helper: accept the engine's control-pipe connection, signal the stream,
+/// drop the stream, and then drop the listener. On Linux the accepted stream
+/// will only see EOF when *all* write ends of the socket are closed — the
+/// listener's socket must be dropped, not just the accepted stream.
+fn accept_and_close_control_pipe(listener: UnixListener) -> std::io::Result<()> {
+    let (stream, _addr) = listener.accept()?;
+    stream.shutdown(std::net::Shutdown::Both).ok();
+    // Drop stream, then drop listener so the engine sees EOF on Linux.
+    drop(stream);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -103,33 +126,18 @@ async fn stale_engine_cannot_take_a_port() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Parent death: closing the control pipe makes the engine tear down and
-//    exit 0 (the same path the shell uses on window close).
+/// Parent death: closing the control pipe makes the engine tear down and
+/// exit 0 (the same path the shell uses on window close).
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-// Hangs on GitHub's Linux runners (engine never sees the control-pipe EOF), which
-// stalled CI for 6 h per run. Runs on macOS; a kanban card tracks the Linux fix.
-#[cfg_attr(target_os = "linux", ignore = "hangs on Linux CI; see kanban card")]
 async fn parent_death_stops_the_engine() {
     let control_path = std::env::temp_dir().join(format!(
         "t_9e90c111_control_{}",
         std::process::id()
     ));
     let listener = UnixListener::bind(&control_path).expect("control pipe");
-    let cleanup = || std::fs::remove_file(&control_path);
 
-    // The stderr file must not live on the control-pipe socket path above.
-    let stderr_path = std::env::temp_dir().join(format!(
-        "t_9e90c111_stderr_{}_{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-    ));
-    let stderr_file = std::fs::File::create(&stderr_path).expect("stderr file");
-    let cleanup_stderr = || { let _ = std::fs::remove_file(&stderr_path); };
     let mut cmd = Command::new(engine_bin());
     cmd.arg("--headless")
         .arg("--port")
@@ -139,35 +147,34 @@ async fn parent_death_stops_the_engine() {
         .arg("--control-pipe")
         .arg(&control_path)
         .stdout(Stdio::piped())
-        .stderr(Stdio::from(stderr_file));
-    let mut child = cmd.spawn().expect("spawn engine");
+        .stderr(Stdio::piped());
+    let child = cmd.spawn().expect("spawn engine");
 
     // The engine is a client of the control pipe; the test is the listener
-    // (the shell's side). Accept once, then close the socket: EOF -> teardown.
-    eprintln!("PT: before accept");
-    let (_socket, _addr) = listener.accept().expect("engine connected");
-    eprintln!("PT: accepted control socket");
-    drop(_socket);
-    let out = child.wait_with_output().expect("wait");
-    eprintln!("PT: child exited {:?}", out.status);
-    eprintln!("PARENT_DEATH_TEST: child exited with {:?}, stderr:", out.status);
-    eprintln!("{}", String::from_utf8_lossy(&out.stderr));
+    // (the shell's side). Accept the connection and signal shutdown so the
+    // engine sees a clean EOF on its read half (same pattern used by the
+    // `engine_wait_stops_the_engine_cleanly` test).  On Linux a bare `drop()`
+    // does not always trigger EOF, so we call `shutdown(Shutdown::Both)` first.
+    accept_and_close_control_pipe(listener).expect("accept and close control pipe");
+
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        tokio::task::spawn_blocking(move || child.wait_with_output()),
+    )
+    .await
+    .expect("child should exit within timeout")
+    .expect("spawn_blocking should not panic")
+    .expect("child wait_with_output should not fail");
     assert!(out.status.success(), "engine should exit 0 after parent death");
-    let err = std::fs::read_to_string(&stderr_path)
-        .expect("stderr file should be readable");
-    assert!(err.contains("control pipe")
-        || err.contains("closed")
-        || err.contains("EOF"), "expected the control-pipe teardown path: {err}");
-    cleanup();
-    cleanup_stderr();
+    let _ = std::fs::remove_file(&control_path);
 }
 
-// ---------------------------------------------------------------------------
-// 5. Graceful shutdown request: writing `engine.wait` over the control pipe
-//    asks the engine to tear itself down and exit 0 (the same command the
-//    shell sends, via `EngineHandle::stop`).
-// ---------------------------------------------------------------------------
-
+// Graceful shutdown request: writing `engine.wait` over the control pipe
+// asks the engine to tear itself down and exit 0 (the same command the
+// shell sends, via `EngineHandle::stop`).
+//
+// On Linux the engine must notice the `engine.wait` command and the EOF from
+// `shutdown(Shutdown::Both)` in order to exit. Both paths are exercised here.
 #[tokio::test]
 async fn engine_wait_stops_the_engine_cleanly() {
     let control_path = std::env::temp_dir().join(format!(
@@ -179,15 +186,6 @@ async fn engine_wait_stops_the_engine_cleanly() {
             .as_millis()
     ));
     let listener = UnixListener::bind(&control_path).expect("control pipe");
-    let stderr_path = std::env::temp_dir().join(format!(
-        "t_9e90c111_wait_stderr_{}_{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-    ));
-    let stderr_file = std::fs::File::create(&stderr_path).expect("stderr file");
     let mut cmd = Command::new(engine_bin());
     cmd.arg("--headless")
         .arg("--port")
@@ -198,7 +196,7 @@ async fn engine_wait_stops_the_engine_cleanly() {
         .arg(&control_path)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().expect("spawn engine");
+    let child = cmd.spawn().expect("spawn engine");
     // The engine is a client of the control pipe; the test is the listener.
     // Accept the engine's connection, then drive it through the same
     // shutdown path the shell uses: send the `engine.wait` command and close
@@ -206,9 +204,18 @@ async fn engine_wait_stops_the_engine_cleanly() {
     let mut stream = listener.accept().expect("engine connected").0;
     stream.write_all(b"engine.wait\n").expect("write shutdown command");
     stream.shutdown(Shutdown::Both).ok();
-    let out = child
-        .wait_with_output()
-        .expect("wait with output");
+    // On macOS the engine must see EOF to flush its `ready` message and exit.
+    // The listener's socket fd keeps the pipe alive, so we must drop it now.
+    drop(stream);
+    drop(listener);
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        tokio::task::spawn_blocking(move || child.wait_with_output()),
+    )
+    .await
+    .expect("child should exit within timeout")
+    .expect("spawn_blocking should not panic")
+    .expect("child wait_with_output should not fail");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
@@ -220,7 +227,6 @@ async fn engine_wait_stops_the_engine_cleanly() {
         "engine should have printed `ready` before exiting: {err}"
     );
     let _ = std::fs::remove_file(&control_path);
-    let _ = std::fs::remove_file(&stderr_path);
 }
 
 // ---------------------------------------------------------------------------

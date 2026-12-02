@@ -167,6 +167,7 @@ fn snapshot(sh: &Shared) -> Value {
                         "id": b.id,
                         "type": b.block,
                         "name": sh.registry.get(&b.block).map(|s| s.name).unwrap_or(&b.block),
+                        "col": b.col,
                         "bypass": b.bypass,
                         "params": Value::Object(params),
                     })
@@ -176,6 +177,7 @@ fn snapshot(sh: &Shared) -> Value {
                 "id": c.id,
                 "name": c.name,
                 "volume": c.master_volume,
+                "muted": c.muted,
                 "sources": c.sources,
                 "blocks": blocks,
             })
@@ -236,7 +238,7 @@ fn out_master() -> NodeDoc {
         params: [("volume".to_string(), 0.0), ("ceiling".to_string(), -1.0)].into_iter().collect(),
         bypass: false,
         pos: Some([1320.0, 400.0]),
-        model: None, curve: None,
+        model: None, curve: None, col: None,
     }
 }
 
@@ -253,7 +255,7 @@ fn bypass_doc() -> Doc {
         params: BTreeMap::new(),
         bypass: false,
         pos: Some([60.0, 400.0]),
-        model: None, curve: None,
+        model: None, curve: None, col: None,
     });
     doc.nodes.push(NodeDoc {
         id: "out".into(),
@@ -261,7 +263,7 @@ fn bypass_doc() -> Doc {
         params: BTreeMap::new(),
         bypass: false,
         pos: Some([1400.0, 400.0]),
-        model: None, curve: None,
+        model: None, curve: None, col: None,
     });
     doc.nodes.push(out_master());
     doc.edges.push(EdgeDoc {
@@ -447,7 +449,7 @@ fn set_bypass(sh: &Shared, channel: &str, block: &str, on: bool) -> Result<(), S
     Ok(())
 }
 
-fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str) -> Result<(), String> {
+fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str, col: Option<u8>) -> Result<(), String> {
     if sh.registry.get(btype).is_none() {
         return Err(format!("unknown block type: {btype}"));
     }
@@ -457,7 +459,10 @@ fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str) -> Result<(), 
             return Err(format!("no such channel: {channel}"));
         }
         // Placeholder position; the UI does not use it.
-        rig.add_block_as(channel, btype, name, [0.0, 0.0]);
+        match rig.add_block_as(channel, btype, name, [0.0, 0.0], col) {
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
     }
     rebuild(sh)
 }
@@ -517,6 +522,21 @@ fn list_routings(sh: &Shared) -> Value {
     json!({ "routings": serde_json::to_value(&rig.routings).unwrap_or_else(|_| json!([])) })
 }
 
+/// Move a block from one channel to a column in another channel.
+fn place_block(
+    sh: &Shared,
+    channel: &str,
+    block: &str,
+    to_channel: &str,
+    col: u8,
+) -> Result<(), String> {
+    {
+        let mut rig = sh.rig.lock().unwrap();
+        rig.place_block(channel, block, to_channel, col)?;
+    }
+    rebuild(sh)
+}
+
 /// Parse `{ "channel": "...", "block": "..." }` from a command's args.
 fn endpoint(args: &Value, key: &str) -> Result<RoutingEndpoint, String> {
     let o = args.get(key).ok_or_else(|| key.to_string())?;
@@ -532,6 +552,15 @@ fn set_sources(sh: &Shared, channel: &str, sources: Vec<String>) -> Result<(), S
         ch.sources = if sources.is_empty() { vec![IN.to_string()] } else { sources };
     }
     rebuild(sh)
+}
+
+fn set_muted(sh: &Shared, channel: &str, muted: bool) -> Result<(), String> {
+    let mut rig = sh.rig.lock().unwrap();
+    rig.channel_mut(channel)
+        .ok_or_else(|| format!("no such channel: {channel}"))?;
+    rig.set_muted(channel, muted)
+        .map_err(|e| format!("set_mute: {e}"))?;
+    Ok(())
 }
 
 fn load_preset(sh: &Shared, name: &str) -> Result<(), String> {
@@ -621,7 +650,7 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
         "getState" | "setParam" | "setMasterVolume" | "setBypass" | "addBlock"
         | "removeBlock" | "moveBlock" | "setSources" | "createRouting"
         | "removeRouting" | "setEnabled" | "setGain" | "setInputGain" | "setMasterOutVolume"
-        | "loadPreset" | "nextPreset" | "prevPreset" | "setSource" | "savePreset" | "deletePreset" | "renamePreset" => {
+        | "loadPreset" | "nextPreset" | "prevPreset" | "setSource" | "savePreset" | "deletePreset" | "renamePreset" | "setMute" => {
             match cmd {
                 "getState" => {},
                 "setParam" => {
@@ -644,7 +673,15 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
                     set_bypass(sh, &s("channel").ok_or("channel")?, &s("block").ok_or("block")?, b("bypass"))?;
                 }
                 "addBlock" => {
-                    add_block(sh, &s("channel").ok_or("channel")?, &s("type").ok_or("type")?, &s("name").unwrap_or_default())?;
+                    let col = args.get("col").and_then(|v| v.as_u64()).map(|v| v as u8);
+                    add_block(sh, &s("channel").ok_or("channel")?, &s("type").ok_or("type")?, &s("name").unwrap_or_default(), col)?;
+                }
+                "placeBlock" => {
+                    let to_channel = args.get("toChannel").and_then(|v| v.as_str()).ok_or("toChannel")?;
+                    let block = s("block").ok_or("block")?;
+                    let col = args.get("col").and_then(|v| v.as_u64()).ok_or("col")?;
+                    let col = col as u8;
+                    place_block(sh, &s("channel").ok_or("channel")?, &block, to_channel, col)?;
                 }
                 "removeBlock" => {
                     remove_block(sh, &s("channel").ok_or("channel")?.as_str(), &s("block").ok_or("block")?.as_str())?;
@@ -698,16 +735,11 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
                     };
                     sh.source.store(v, Ordering::Relaxed);
                 }
-                "loadPreset" => {
-                    load_preset(sh, &s("name").ok_or("name")?)?;
+                "renamePreset" => {
+                    rename_preset(sh, &s("from").ok_or("from")?, &s("to").ok_or("to")?)?;
                 }
-                "setSource" => {
-                    let v = match s("source").as_deref() {
-                        Some("live") => 1u8,
-                        Some("silence") => 2u8,
-                        _ => 0u8,
-                    };
-                    sh.source.store(v, Ordering::Relaxed);
+                "setMute" => {
+                    set_muted(sh, &s("channel").ok_or("channel")?, b("muted"))?;
                 }
                 _ => unreachable!(),
             }
@@ -868,7 +900,7 @@ async fn meters_loop(sh: Arc<Shared>) {
         let smart_gate_reduction = read_f32(&m.reduction_db);
         let text = json!({
             "type":"event","event":"meters",
-            "payload":{"in":0.0,"out":out,"cpu":cpu,"xruns":xruns,"bands":bands,"smart_gate_reduction":smart_gate_reduction}
+            "payload":{"in":0.0,"out":out,"cpu":cpu,"xruns":xruns,"bands":bands,"gateReduction":smart_gate_reduction}
         })
         .to_string();
         broadcast(&sh, text, None);

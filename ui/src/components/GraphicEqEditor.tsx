@@ -1,5 +1,6 @@
 import { useMemo } from "preact/hooks";
 import { Graph, type GraphAxes, type GraphHandle, type GraphOverlay, type ChartPads } from "./Graph";
+import "./GraphicEqEditor.css";
 import type { JSX } from "preact";
 
 import { EQ_CENTRES_HZ, bandParam, clampDb, flatWrites, keyStep } from "../graph/eq";
@@ -152,7 +153,7 @@ export function GraphicEqEditor({ channel, block, onChange }: GraphicEqEditorPro
   }));
 
   return (
-    <div class="graphic-eq-editor" data-channel={channel}>
+    <div class="graphic-eq-editor col-span-full" data-channel={channel}>
       <div class="flex justify-end mb-1">
         <button
           type="button"
