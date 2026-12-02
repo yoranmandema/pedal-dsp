@@ -63,3 +63,4 @@ with zero algorithmic latency.
 
 For the NN path (quantized, <100k params), see `docs/design/nn-de-age-spec.md`.
 The null-test harness will be extended to cover the NN model when implemented.
+# trivial re-trigger
