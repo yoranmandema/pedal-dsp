@@ -516,26 +516,54 @@ pub fn read_control_pipe(path: &Path, instance: &str, running: &AtomicBool, shut
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
     rt.block_on(async {
-        let mut stream = TokioUnixStream::connect(path).await?;
-        // Announce this instance's id to the host on boot: `instance <id>\n`.
-        stream.write_all(format!("instance {}\n", instance.trim()).as_bytes()).await?;
-        let mut rd = stream;
+        let mut rd = TokioUnixStream::connect(path).await?;
         let mut buf = [0u8; 4096];
         let mut line_buf = Vec::new();
+        // Announce this instance's id to the host on boot: `instance <id>\n`.
+        // EPIPE on this write means the peer closed its end (e.g. parent death).
+        // We must still signal the main loop so teardown proceeds.
+        eprintln!("watcher: about to write_all instance");
+        if let Err(e) = rd.write_all(format!("instance {}\n", instance.trim()).as_bytes()).await {
+            eprintln!("watcher: write_all instance error kind={:?} code={}", e.kind(), e.raw_os_error().unwrap_or(-1));
+            if e.kind() == std::io::ErrorKind::BrokenPipe {
+                // Peer closed the pipe — we are the orphaned child.
+                eprintln!("watcher: BrokenPipe -> setting running=false, notifying");
+                running.store(false, Ordering::Relaxed);
+                shutdown.notify_one();
+            }
+            return Err(e);
+        }
+        eprintln!("watcher: write_all succeeded, entering read loop");
         loop {
             // 1-second timeout prevents blocking indefinitely on Linux teardown.
             let bytes_read = match timeout(Duration::from_secs(1), rd.read(&mut buf)).await {
-                Ok(Ok(n)) => n,
-                Ok(Err(e)) => return Err(e),
+                Ok(Ok(n)) => {
+                    eprintln!("watcher: read {} bytes", n);
+                    n
+                }
+                Ok(Err(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
+                    // BrokenPipe on UnixStream means the peer shut down — treat it like EOF.
+                    // macOS triggers EOF (Ok(0)) here, Linux triggers BrokenPipe (EPIPE).
+                    eprintln!("watcher: BrokenPipe on read -> setting running=false, notifying");
+                    running.store(false, Ordering::Relaxed);
+                    shutdown.notify_one();
+                    return Ok(());
+                }
+                Ok(Err(e)) => {
+                    eprintln!("watcher: read error kind={:?} code={}", e.kind(), e.raw_os_error().unwrap_or(-1));
+                    return Err(e);
+                }
                 Err(_) => {
                     // Timeout — keep polling. This is the key fix for the Linux
                     // control pipe hang during teardown.
+                    eprintln!("watcher: read timeout");
                     continue;
                 }
             };
             if bytes_read == 0 {
                 // EOF: the shell closed its write end. Clear `running` and wake the
                 // main loop so the teardown proceeds to exit 0.
+                eprintln!("watcher: EOF -> setting running=false, notifying");
                 running.store(false, Ordering::Relaxed);
                 shutdown.notify_one();
                 return Ok(());

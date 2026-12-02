@@ -175,7 +175,7 @@ async fn parent_death_stops_the_engine() {
     assert!(out.status.success(), "engine should exit 0 after parent death");
     let err = std::fs::read_to_string(&stderr_path).expect("stderr file should be readable");
     assert!(
-        err.contains("control pipe") || err.contains("closed") || err.contains("EOF"),
+        err.contains("BrokenPipe") || err.contains("EOF") || err.contains("control pipe") || err.contains("closed"),
         "expected the control-pipe teardown path: {err}"
     );
     let _ = std::fs::remove_file(&control_path);
