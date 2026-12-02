@@ -53,12 +53,14 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
 }
 
 /// Helper: accept and close the control pipe so the engine sees EOF.
-/// On Linux the listener must be dropped (not just the accepted stream).
+/// On Linux, `shutdown(Shutdown::Both)` on a Unix domain socket does not
+/// reliably signal EOF to the peer — just dropping the accepted stream
+/// (and then the listener) closes the write end and causes the engine's
+/// `read_control_pipe` to see BrokenPipe / EOF immediately.
 fn accept_and_close_control_pipe(listener: UnixListener) -> std::io::Result<()> {
     let (stream, _addr) = listener.accept()?;
-    stream.shutdown(std::net::Shutdown::Both).ok();
-    drop(stream);
-    drop(listener);
+    drop(stream);  // close the connected stream — peer sees EOF/BrokenPipe
+    drop(listener); // close the listener — all refs gone, peer sees EOF
     Ok(())
 }
 
