@@ -1,0 +1,219 @@
+/**
+ * Editor strip — fixed-height frame with a single horizontal row of widgets.
+ *
+ * Height per size class (width + height media queries):
+ *   Wide   ≥ 1200 px w & ≥ 700 px h → 136 px
+ *   Standard 900 – 1199 px w & ≥ 700 px h → 136 px
+ *   Compact < 900 px w *or* < 700 px h → 112 px
+ */
+
+:root {
+  --strip-height: 136px;
+}
+
+@media (max-width: 1199px), (max-height: 699px) {
+  :root {
+    --strip-height: 112px;
+  }
+}
+
+/* --- strip container --- */
+.editor-strip {
+  height: var(--strip-height);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* --- single horizontal row --- */
+.editor-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  scrollbar-width: none;
+}
+
+.editor-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* --- knob widget --- */
+.knob-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 48px;
+  min-width: 48px;
+  height: 100%;
+  gap: 2px;
+}
+
+.knob-widget .knob-label {
+  font-size: 9px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1;
+}
+
+.knob-widget .knob-value {
+  font-size: 9px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+
+/* --- segmented widget --- */
+.segmented-widget {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 80px;
+  max-width: 120px;
+  height: 100%;
+  gap: 2px;
+}
+
+.segmented-widget .seg-label {
+  font-size: 9px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segmented-widget .seg-pills {
+  display: flex;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-well);
+}
+
+.segmented-widget .seg-pill {
+  flex: 1;
+  min-height: 24px;
+  min-width: 24px;
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  border: none;
+  cursor: pointer;
+  background: transparent;
+  transition: background 100ms, color 100ms;
+}
+
+.segmented-widget .seg-pill:hover {
+  color: var(--color-text);
+  background: #1e2027;
+}
+
+.segmented-widget .seg-pill.on {
+  color: var(--color-amber-ink);
+  background: linear-gradient(to bottom, var(--color-amber-hi), var(--color-amber-lo));
+}
+
+/* --- block identity bar --- */
+.strip-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  min-width: 0;
+  flex: 0 0 auto;
+  height: 100%;
+}
+
+.strip-identity .strip-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-identity .strip-type {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  color: var(--color-text-muted);
+}
+
+.strip-identity .strip-bypass {
+  font-size: 9px;
+  color: var(--color-amber);
+  border: 1px solid var(--color-amber-dim);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-weight: 600;
+}
+
+.strip-identity .strip-buttons {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.strip-identity .strip-btn {
+  min-height: 24px;
+  min-width: var(--ui-touch);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 100ms, border-color 100ms;
+}
+
+.strip-identity .strip-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-line-hi);
+}
+
+.strip-identity .strip-btn.on {
+  color: var(--color-amber);
+  border-color: var(--color-amber-dim);
+  background: #2a2318;
+}
+
+/* --- add button --- */
+.strip-add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px dashed var(--color-line);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 16px;
+  cursor: pointer;
+  transition: border-color 100ms, color 100ms, background 100ms;
+}
+
+.strip-add-btn:hover {
+  border-color: var(--color-amber);
+  color: var(--color-amber);
+  background: #2a2318;
+}
