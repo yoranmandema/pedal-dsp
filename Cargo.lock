@@ -881,6 +881,7 @@ dependencies = [
  "pedal-dsp",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]

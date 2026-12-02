@@ -3349,6 +3349,381 @@ impl SmartNoiseGate {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Gain Staging block — `input.gain_staging`
+// ---------------------------------------------------------------------------
+
+/// Instrument type for gain staging presets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstrumentType {
+    None,
+    ElectricGuitar,
+    Bass,
+    AcousticGuitar,
+    Microphone,
+    LineIn,
+    ActivePickup,
+    PassivePickup,
+}
+
+impl InstrumentType {
+    /// Default target level in dBFS for this instrument type.
+    pub fn default_target(&self) -> f32 {
+        match self {
+            InstrumentType::ElectricGuitar => -12.0,
+            InstrumentType::Bass => -15.0,
+            InstrumentType::AcousticGuitar => -18.0,
+            InstrumentType::Microphone => -20.0,
+            InstrumentType::LineIn => -18.0,
+            InstrumentType::ActivePickup => -15.0,
+            InstrumentType::PassivePickup => -12.0,
+            InstrumentType::None => -18.0,
+        }
+    }
+
+    /// Human-readable name for the instrument type.
+    pub fn label(&self) -> &'static str {
+        match self {
+            InstrumentType::None => "None",
+            InstrumentType::ElectricGuitar => "Electric Guitar",
+            InstrumentType::Bass => "Bass",
+            InstrumentType::AcousticGuitar => "Acoustic Guitar",
+            InstrumentType::Microphone => "Microphone",
+            InstrumentType::LineIn => "Line In",
+            InstrumentType::ActivePickup => "Active Pickup",
+            InstrumentType::PassivePickup => "Passive Pickup",
+        }
+    }
+
+    /// All available instrument choices for UI.
+    pub const ALL: &'static [InstrumentType] = &[
+        InstrumentType::None,
+        InstrumentType::ElectricGuitar,
+        InstrumentType::Bass,
+        InstrumentType::AcousticGuitar,
+        InstrumentType::Microphone,
+        InstrumentType::LineIn,
+        InstrumentType::ActivePickup,
+        InstrumentType::PassivePickup,
+    ];
+
+    /// All instrument labels in the same order as `ALL`.
+    const LABELS: &'static [&'static str] = &[
+        "None",
+        "Electric Guitar",
+        "Bass",
+        "Acoustic Guitar",
+        "Microphone",
+        "Line In",
+        "Active Pickup",
+        "Passive Pickup",
+    ];
+}
+
+/// Profile choices for the UI profile selector.
+const GAIN_STAGING_PROFILE_LABELS: [&str; 2] = ["(none)", "Custom"];
+
+/// A saved gain staging profile.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct GainProfile {
+    pub id: uuid::Uuid,
+    pub name: String,
+    pub notes: String,
+    pub instrument: InstrumentType,
+    pub target_level_dbfs: f32,
+    pub calibrated_gain_db: f32,
+    pub profile_name: String,
+    pub avg_peak_db: f32,
+    pub max_peak_db: f32,
+    pub recommended_gain_db: f32,
+}
+
+impl GainProfile {
+    /// Create a new profile with a generated UUID.
+    pub fn new(
+        name: String,
+        notes: String,
+        instrument: InstrumentType,
+        target_level_dbfs: f32,
+        calibrated_gain_db: f32,
+        profile_name: String,
+        avg_peak_db: f32,
+        max_peak_db: f32,
+        recommended_gain_db: f32,
+    ) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4(),
+            name,
+            notes,
+            instrument,
+            target_level_dbfs,
+            calibrated_gain_db,
+            profile_name,
+            avg_peak_db,
+            max_peak_db,
+            recommended_gain_db,
+        }
+    }
+}
+
+/// A GainStaging block for setting input levels.
+///
+/// This is a pass-through (identity) block that applies calibrated gain.
+/// The actual gain is applied via `calibrated_gain_db` which multiplies the
+/// signal by `10^(db/20)`.
+pub struct GainStaging {
+    instrument: InstrumentType,
+    target_level_dbfs: f32,
+    calibrated_gain_db: f32,
+    profile_name: String,
+    prepared: bool,
+}
+
+impl Default for GainStaging {
+    fn default() -> Self {
+        Self {
+            instrument: InstrumentType::None,
+            target_level_dbfs: -18.0,
+            calibrated_gain_db: 0.0,
+            profile_name: String::new(),
+            prepared: false,
+        }
+    }
+}
+
+impl Block for GainStaging {
+    fn spec(&self) -> BlockSpec {
+        BlockSpec {
+            id: "input.gain_staging",
+            name: "Gain Staging",
+            category: Category::Utility,
+            inputs: vec![PortSpec::audio("in")],
+            outputs: vec![PortSpec::audio("out")],
+            params: vec![
+                ParamSpec {
+                    id: "instrument",
+                    name: "Instrument",
+                    unit: Unit::Choice(InstrumentType::LABELS),
+                    min: 0.0,
+                    max: (InstrumentType::LABELS.len() - 1) as f32,
+                    default: 0.0,
+                    curve: Curve::Linear,
+                },
+                ParamSpec {
+                    id: "target_level_dbfs",
+                    name: "Target Level (dBFS)",
+                    unit: Unit::Decibels,
+                    min: -48.0,
+                    max: 0.0,
+                    default: -18.0,
+                    curve: Curve::AmpGain,
+                },
+                ParamSpec {
+                    id: "calibrated_gain_db",
+                    name: "Calibrated Gain (dB)",
+                    unit: Unit::Decibels,
+                    min: -24.0,
+                    max: 24.0,
+                    default: 0.0,
+                    curve: Curve::AmpGain,
+                },
+                ParamSpec {
+                    id: "profile_name",
+                    name: "Profile",
+                    unit: Unit::Choice(&GAIN_STAGING_PROFILE_LABELS),
+                    min: 0.0,
+                    max: (GAIN_STAGING_PROFILE_LABELS.len() - 1) as f32,
+                    default: 0.0,
+                    curve: Curve::Linear,
+                },
+            ],
+            controls_in: vec![],
+            controls_out: vec![],
+        }
+    }
+
+    fn prepare(&mut self, _sr: f32, _max: usize) -> Result<(), BlockError> {
+        self.prepared = true;
+        Ok(())
+    }
+
+    fn process(&mut self, ctx: &mut BlockCtx<'_>) -> Result<(), BlockError> {
+        if !self.prepared {
+            return Err(BlockError::NotPrepared("GainStaging"));
+        }
+
+        let instrument_idx = (ctx.param(0) as usize).min(InstrumentType::ALL.len() - 1);
+        self.instrument = InstrumentType::ALL[instrument_idx];
+        self.target_level_dbfs = ctx.param(1);
+        self.calibrated_gain_db = ctx.param(2);
+
+        let gain = pedal_dsp::util::db_to_lin(self.calibrated_gain_db);
+        let input = ctx.inputs[0];
+        let output = &mut ctx.outputs[0][..];
+        for i in 0..ctx.n {
+            output[i] = input[i] * gain;
+        }
+        Ok(())
+    }
+
+    fn reset(&mut self) {
+        self.prepared = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_instrument_default_targets() {
+        assert_eq!(InstrumentType::ElectricGuitar.default_target(), -12.0);
+        assert_eq!(InstrumentType::Bass.default_target(), -15.0);
+        assert_eq!(InstrumentType::AcousticGuitar.default_target(), -18.0);
+        assert_eq!(InstrumentType::Microphone.default_target(), -20.0);
+        assert_eq!(InstrumentType::LineIn.default_target(), -18.0);
+        assert_eq!(InstrumentType::ActivePickup.default_target(), -15.0);
+        assert_eq!(InstrumentType::PassivePickup.default_target(), -12.0);
+        assert_eq!(InstrumentType::None.default_target(), -18.0);
+    }
+
+    #[test]
+    fn test_instrument_serialization() {
+        let json = serde_json::to_string(&InstrumentType::ElectricGuitar).unwrap();
+        assert_eq!(json, "\"electric_guitar\"");
+
+        let json = serde_json::to_string(&InstrumentType::LineIn).unwrap();
+        assert_eq!(json, "\"line_in\"");
+
+        let parsed: InstrumentType = serde_json::from_str("\"acoustic_guitar\"").unwrap();
+        assert_eq!(parsed, InstrumentType::AcousticGuitar);
+    }
+
+    #[test]
+    fn test_gain_staging_identity_with_gain() {
+        use crate::prelude::*;
+
+        let mut block = GainStaging::default();
+        block.prepare(48000.0, 64).unwrap();
+
+        let gain_db = 6.0;
+        let gain = pedal_dsp::util::db_to_lin(gain_db);
+        let input: [f32; 64] = [0.5; 64];
+        let mut output: [f32; 64] = [0.0; 64];
+        let params = [0.0, -18.0, gain_db, 0.0];
+        let mut ins: &[&[f32]] = &[input.as_slice()];
+        let mut outs: &mut [&mut [f32]] = &mut [&mut output[..]];
+        let mut ctx = BlockCtx {
+            inputs: ins,
+            outputs: outs,
+            params: &params,
+            controls_in: &[],
+            controls_out: &mut [],
+            n: 64,
+            sample_rate: 48000.0,
+            block_index: 0,
+        };
+
+        block.process(&mut ctx).unwrap();
+
+        for &o in &output[..64] {
+            assert!((o - 0.5 * gain).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_gain_staging_zero_gain_identity() {
+        use crate::prelude::*;
+
+        let mut block = GainStaging::default();
+        block.prepare(48000.0, 4).unwrap();
+
+        let input: [f32; 4] = [1.0, -0.5, 0.25, -0.125];
+        let mut output: [f32; 4] = [0.0; 4];
+        let params = [0.0, -18.0, 0.0, 0.0];
+        let ins: &[&[f32]] = &[input.as_slice()];
+        let outs: &mut [&mut [f32]] = &mut [&mut output[..]];
+        let mut ctx = BlockCtx {
+            inputs: ins,
+            outputs: outs,
+            params: &params,
+            controls_in: &[],
+            controls_out: &mut [],
+            n: 4,
+            sample_rate: 48000.0,
+            block_index: 0,
+        };
+
+        block.process(&mut ctx).unwrap();
+
+        for i in 0..4 {
+            assert!((output[i] - input[i]).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_gain_profile_roundtrip() {
+        let profile = GainProfile::new(
+            "Test Profile".into(),
+            "A test".into(),
+            InstrumentType::ElectricGuitar,
+            -12.0,
+            3.5,
+            "Custom".into(),
+            -15.0,
+            -10.0,
+            2.0,
+        );
+        let json = serde_json::to_string(&profile).unwrap();
+        let restored: GainProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.name, profile.name);
+        assert_eq!(restored.instrument, profile.instrument);
+        assert_eq!(restored.calibrated_gain_db, profile.calibrated_gain_db);
+        assert_eq!(restored.target_level_dbfs, profile.target_level_dbfs);
+        assert_eq!(restored.id, profile.id);
+    }
+
+    #[test]
+    fn test_gain_recommendation() {
+        fn recommend_gain(peak_db: f32, target_db: f32) -> f32 {
+            if peak_db > target_db {
+                (peak_db - target_db).clamp(0.0, 60.0)
+            } else {
+                0.0
+            }
+        }
+
+        assert!((recommend_gain(-10.0, -12.0) - 2.0).abs() < 1e-6);
+        assert!((recommend_gain(-15.0, -15.0) - 0.0).abs() < 1e-6);
+        assert!((recommend_gain(-20.0, -15.0) - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_gain_staging_unprepared() {
+        use crate::prelude::*;
+
+        let mut block = GainStaging::default();
+        let input: [f32; 64] = [1.0; 64];
+        let mut output: [f32; 64] = [0.0; 64];
+        let params = [0.0; 4];
+        let ins: &[&[f32]] = &[input.as_slice()];
+        let outs: &mut [&mut [f32]] = &mut [&mut output[..]];
+        let mut ctx = BlockCtx {
+            inputs: ins,
+            outputs: outs,
+            params: &params,
+            controls_in: &[],
+            controls_out: &mut [],
+            n: 64,
+            sample_rate: 48000.0,
+            block_index: 0,
+        };
+        let result = block.process(&mut ctx);
+        assert!(result.is_err());
+    }
+}
+
 pub fn builtin_registry() -> crate::Registry {
     let mut r = crate::Registry::new();
     r.add::<IoInput>();
@@ -3375,6 +3750,7 @@ pub fn builtin_registry() -> crate::Registry {
     r.add::<MultibandCompressor>();
     r.add::<Gate>();
     r.add::<SmartNoiseGate>();
+    r.add::<GainStaging>();
     r.add::<Tremolo>();
     r.add::<Octaver>();
     r.add::<PitchWhammy>();
