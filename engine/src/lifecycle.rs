@@ -358,12 +358,7 @@ impl Engine {
             let running = running.clone();
             let instance = instance.clone();
             thread::spawn(move || {
-                eprintln!("engine: watcher connecting to {:?}", cp);
-                let r = read_control_pipe(&cp, &instance, &running, &(*sh_watcher).shutdown);
-                if r.is_ok() {
-                    eprintln!("engine: control pipe closed (parent died); starting teardown");
-                }
-                eprintln!("engine: watcher read_control_pipe returned {:?}", r);
+                let _ = read_control_pipe(&cp, &instance, &running, &(*sh_watcher).shutdown);
             })
         });
 
