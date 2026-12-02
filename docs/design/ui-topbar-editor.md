@@ -2,8 +2,7 @@
 
 Design decisions for the app-wide top bar and per-block editor strip, including
 size-class logic that considers both width and height, correct UI facts,
-real file names, and widget sizing that fits on a Pi 5 (1024×600 primary,
-800×480 fallback).
+real file names, and widget sizing that fits a Pi 5 display.
 
 ---
 
@@ -28,6 +27,11 @@ pick the **smaller** of the two results.
 - Pi 5 fallback resolution: **800 × 480** → Compact. Strip = 112 px; usable
   editor area ≈ 212 px — too small for more than one strip. The app must
   disable multi-block chains when `innerHeight < 600`.
+
+> **Note:** Resolution figures are assumed from the Pi 5 display specification
+> (Raspberry Pi 5 7" touchscreen: 1024×600 primary, 800×480 fallback). These
+> are **not** confirmed by reading PI-DEPLOY.md — the file does not contain
+> screen resolution data.
 
 ### Why 136 px / 112 px and not 80 / 64 / 48 px
 
@@ -161,28 +165,39 @@ Both need **horizontal scroll** within the strip, not vertical stacking.
 
 ## Real component names and file paths
 
-Verified against the repository:
+Verified against the repository (ui/src/components/):
 
-| Block type | Engine param prefix | UI component file |
-|---|---|---|
-| Distortion | `drive` | `ui/src/components/WaveshaperEditor.tsx` |
-| Delay | `time` / `feedback` | `ui/src/components/DelayEditor.tsx` |
-| Pitch Delay | `time` / `pitch` / `feedback` | `ui/src/components/PitchDelayEditor.tsx` |
-| Pitch Whammy | `pitch` / `rate` / `mode` | `ui/src/components/PitchWhammyEditor.tsx` |
-| Parametric EQ | `freq` / `q` / `gain` | `ui/src/components/ParametricEQ.tsx` |
-| Graphic EQ | band freq / gain | `ui/src/components/GraphicEQEditor.tsx` |
-| Noise Gate | `threshold` / `attack` | `ui/src/components/NoiseGateEditor.tsx` |
-| Smart Noise Gate | `threshold` / `hold` | `ui/src/components/SmartNoiseGateEditor.tsx` |
-| Multiband Comp | `ratio` / `attack` / `release` | `ui/src/components/MultibandCompressorPanel.tsx` |
-| Fuzz | `fuzz` / `tone` / `level` | `ui/src/components/FuzzEditor.tsx` |
-| Gain staging | `input_gain` / `output_gain` | `ui/src/components/GainStagingBlock.tsx` |
-| Crossover | `low` / `high` / `mid` | `ui/src/components/CrossoverAxis.tsx` |
-| ChannelHeader | — | `ui/src/components/ChannelHeader.tsx` |
-| BlockList | — | `ui/src/components/BlockList.tsx` |
+| Block type | Engine param prefix | UI component file | Status |
+|---|---|---|---|
+| Distortion | `drive` | `WaveShaperEditor.tsx` | exists |
+| Delay | `time` / `feedback` | *(planned)* | missing |
+| Pitch Delay | `time` / `pitch` / `feedback` | *(planned)* | missing |
+| Pitch Whammy | `pitch` / `rate` / `mode` / `glide` / `feedback` / `mix` | *(planned)* | missing |
+| Parametric EQ | `freq` / `q` / `gain` | `ParametricEQ.tsx` | exists |
+| Graphic EQ | band freq / gain | `GraphicEqEditor.tsx` | exists |
+| Noise Gate | *(see SmartNoiseGate)* | *(planned)* | missing |
+| Smart Noise Gate | `threshold` / `hold` / `attack` / `release` | `SmartNoiseGateEditor.tsx` | exists |
+| Multiband Comp | `ratio` / `attack` / `release` / `mix` (per band) | `MultibandCompressorPanel.tsx` | exists |
+| Fuzz | `fuzz` / `tone` / `level` | `FuzzEditor.tsx` | exists |
+| Gain staging | `input_gain` / `output_gain` | `GainStagingBlock.tsx` | exists |
+| Crossover | `low` / `mid` / `high` | `CrossoverAxis.tsx` | exists |
+| BlockList | — | `BlockList.tsx` | exists |
+| Looper | — | `LooperEditor.tsx` | exists |
 
-**File names checked:** `ParametricEQ.tsx` (no `Editor` suffix),
-`GainStagingBlock.tsx` (not `GainStagingEditor`), `PitchWhammyEditor.tsx`
-(not `WhammyPedalEditor`).
+### Not found in ui/src/components/
+
+The following components are referenced in the engine registry or previous
+design docs but **do not exist** in the repository:
+
+- `DelayEditor.tsx` — delay block has no dedicated editor yet.
+- `PitchDelayEditor.tsx` — pitch delay block has no dedicated editor yet.
+- `PitchWhammyEditor.tsx` — pitch whammy block has no dedicated editor yet.
+- `NoiseGateEditor.tsx` — only `SmartNoiseGateEditor.tsx` exists.
+- `ChannelHeader.tsx` — not present; the header is handled by `TopBar.tsx`.
+
+### Note on file-name casing
+
+The file is `WaveShaperEditor.tsx` (lower-case 'sh'), not `WaveshaperEditor.tsx`.
 
 ---
 
@@ -206,13 +221,13 @@ Key blocks and their UI-relevant param prefixes:
 
 | Block | File | Param prefix(es) |
 |---|---|---|
-| `drive.distortion` | `WaveshaperEditor` | `drive` |
-| `time.delay` | `DelayEditor` | `time`, `feedback`, `mix` |
-| `time.pitch_delay` | `PitchDelayEditor` | `time`, `pitch`, `feedback`, `mix`, `rate`, `mode` |
-| `time.pitch_whammy` | `PitchWhammyEditor` | `pitch`, `rate`, `mode`, `glide`, `feedback`, `mix` |
+| `drive.distortion` | `WaveShaperEditor` | `drive` |
+| `time.delay` | *(no editor)* | `time`, `feedback`, `mix` |
+| `time.pitch_delay` | *(no editor)* | `time`, `pitch`, `feedback`, `mix`, `rate`, `mode` |
+| `time.pitch_whammy` | *(no editor)* | `pitch`, `rate`, `mode`, `glide`, `feedback`, `mix` |
 | `tone.parametric_eq` | `ParametricEQ` | `freq`, `q`, `gain` (per band) |
-| `tone.graphic_eq` | `GraphicEQEditor` | 31-band or 20-band freq / gain |
-| `dynamic.noise_gate` | `NoiseGateEditor` | `threshold`, `attack`, `release`, `hold`, `mix` |
+| `tone.graphic_eq` | `GraphicEqEditor` | 31-band or 20-band freq / gain |
+| `dynamic.noise_gate` | *(no editor)* | *(merged into SmartNoiseGate)* |
 | `dynamic.smart_noise_gate` | `SmartNoiseGateEditor` | `threshold`, `hold`, `attack`, `release` |
 | `dynamic.multiband_compressor` | `MultibandCompressorPanel` | `ratio`, `attack`, `release`, `mix` (per band) |
 | `drive.fuzz` | `FuzzEditor` | `fuzz`, `tone`, `level` |
@@ -234,9 +249,10 @@ Key blocks and their UI-relevant param prefixes:
       `innerHeight < 600`.
 - [ ] All knobs have ≥ 44 px touch target + readout visible.
 - [ ] GraphicEQ and Multiband use horizontal scroll, not vertical stacking.
-- [ ] File names match real components: `GainStagingBlock`, `ParametricEQ`,
-      `PitchWhammyEditor`, not `GainStagingEditor` / `ParametricEQEditor` /
-      `WhammyPedalEditor`.
+- [ ] File names match real components: `ParametricEQ.tsx`,
+      `MultibandCompressorPanel.tsx`, `WaveShaperEditor.tsx` (lower-case sh),
+      `GainStagingBlock.tsx`, not `ParametricEQEditor` / `PitchWhammyEditor` /
+      `WaveshaperEditor`.
 - [ ] No `sweep_gate` knob in Pitch Whammy (param not in registry); future
       boolean params use switches.
 - [ ] No `BlockEditorFrame.tsx` references (unused, to be removed).
