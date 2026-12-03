@@ -59,8 +59,10 @@ fn headless_args(instance: &str, port: u16) -> EngineArgs {
 fn accept_and_close_control_pipe(listener: UnixListener) -> std::io::Result<()> {
     let (stream, _addr) = listener.accept()?;
     stream.shutdown(std::net::Shutdown::Both).ok();
-    // Drop stream, then drop listener so the engine sees EOF on Linux.
     drop(stream);
+    // Drop listener too so the engine sees EOF on Linux (all write ends
+    // of the socket must be closed).
+    drop(listener);
     Ok(())
 }
 
