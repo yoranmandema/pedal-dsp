@@ -311,6 +311,7 @@ export const setSources = (channel: string, sources: string[]) =>
 export const createRouting = (source: RoutingEndpoint, dest: RoutingEndpoint) =>
   mutate("createRouting", { source, dest });
 
+/** Remove a routing by its id. */
 export const removeRouting = (id: string) => mutate("removeRouting", { id });
 
 export const setEnabled = (id: string, enabled: boolean) =>
