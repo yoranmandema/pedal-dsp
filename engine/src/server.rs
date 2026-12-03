@@ -17,9 +17,15 @@ use tokio_tungstenite::tungstenite::Message;
 use dsp_graph::{Doc, EdgeDoc, Executor, Graph, NodeDoc, Registry, RoutingEndpoint};
 
 use crate::audio::{read_f32, Cmd, Handle};
+<<<<<<< HEAD
+use crate::channels::{master_id, Rig, IN, OUT_MASTER_ID};
+use crate::download::{self, DownloadEvent, DownloadManager};
+use crate::model_index::FullIndex;
+=======
 use crate::channels::{master_id, Rig, OUT_MASTER_ID, IN};
 use crate::host::{DEFAULT_IO_BUFFER_FRAMES, IOBUFFER_FALLBACK, one_way_latency_ms, round_trip_latency_ms};
 use crate::models::Models;
+>>>>>>> origin/develop
 use crate::store::{slugify, Store};
 
 /// Loopback only. Nothing outside this machine can reach the engine.
@@ -59,6 +65,33 @@ pub struct Shared {
     /// Bumped on every successful rebuild. The UI uses it to ignore a stale
     /// snapshot, so an out-of-order delivery can never roll the UI backwards.
     pub rev: AtomicU64,
+<<<<<<< HEAD
+    /// The download manager, owned by the engine (the audio thread never
+    /// touches it). Drives the UI's downloads view.
+    pub downloads: DownloadManager,
+    /// The receiver of download events; [`serve_listener`] takes it and
+    /// broadcasts each event to every connected client.
+    pub download_events: Mutex<Option<mpsc::UnboundedReceiver<DownloadEvent>>>,
+}
+
+impl Shared {
+    pub fn new(
+        handle: Handle,
+        registry: Arc<Registry>,
+        source: Arc<AtomicU8>,
+        store: Store,
+    ) -> Self {
+        let index = match crate::model_index::load_full_index() {
+            Ok(i) => i,
+            Err(e) => {
+                eprintln!("pedal-engine: error loading model index: {e}");
+                FullIndex::default()
+            }
+        };
+        let index_path = crate::model_index::index_file().map(|p| p.to_owned());
+        let (download_event_tx, download_event_rx) = mpsc::unbounded_channel();
+        let downloads = DownloadManager::new(download_event_tx, index, index_path);
+=======
     /// The model-browsing service: the cached index and the `listModels`/
     /// `getModel`/`refreshIndex`/`downloadModel`/`cancelDownload` commands.
     pub models: Arc<Models>,
@@ -66,6 +99,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(handle: Handle, registry: Arc<Registry>, source: Arc<AtomicU8>, store: Store, running: Arc<AtomicBool>, models: Arc<Models>) -> Self {
+>>>>>>> origin/develop
         Self {
             rig: Mutex::new(Rig::default()),
             store: Mutex::new(store),
@@ -80,13 +114,24 @@ impl Shared {
             shutdown: Notify::new(),
             bypass: Mutex::new(None),
             rev: AtomicU64::new(0),
+<<<<<<< HEAD
+            downloads,
+            download_events: Mutex::new(Some(download_event_rx)),
+=======
             models,
+>>>>>>> origin/develop
         }
     }
 
     /// Preset names, sorted, for the state snapshot and `listPresets`.
     fn presets(&self) -> Vec<String> {
-        self.store.lock().unwrap().presets.iter().map(|(n, _)| n.clone()).collect()
+        self.store
+            .lock()
+            .unwrap()
+            .presets
+            .iter()
+            .map(|(n, _)| n.clone())
+            .collect()
     }
 
     fn source_name(&self) -> &'static str {
@@ -167,7 +212,6 @@ fn snapshot(sh: &Shared) -> Value {
                         "id": b.id,
                         "type": b.block,
                         "name": sh.registry.get(&b.block).map(|s| s.name).unwrap_or(&b.block),
-                        "col": b.col,
                         "bypass": b.bypass,
                         "params": Value::Object(params),
                     })
@@ -177,7 +221,6 @@ fn snapshot(sh: &Shared) -> Value {
                 "id": c.id,
                 "name": c.name,
                 "volume": c.master_volume,
-                "muted": c.muted,
                 "sources": c.sources,
                 "blocks": blocks,
             })
@@ -225,6 +268,10 @@ fn broadcast(sh: &Shared, text: String, skip: Option<&mpsc::UnboundedSender<Stri
     });
 }
 
+fn format_download_event(ev: &DownloadEvent) -> String {
+    json!({ "type": "event", "event": "download", "payload": ev.item }).to_string()
+}
+
 // ---------------------------------------------------------------------------
 // Mutations
 // ---------------------------------------------------------------------------
@@ -235,10 +282,12 @@ fn out_master() -> NodeDoc {
     NodeDoc {
         id: OUT_MASTER_ID.into(),
         block: "util.master".into(),
-        params: [("volume".to_string(), 0.0), ("ceiling".to_string(), -1.0)].into_iter().collect(),
+        params: [("volume".to_string(), 0.0), ("ceiling".to_string(), -1.0)]
+            .into_iter()
+            .collect(),
         bypass: false,
         pos: Some([1320.0, 400.0]),
-        model: None, curve: None, col: None,
+        model: None, curve: None,
     }
 }
 
@@ -255,7 +304,7 @@ fn bypass_doc() -> Doc {
         params: BTreeMap::new(),
         bypass: false,
         pos: Some([60.0, 400.0]),
-        model: None, curve: None, col: None,
+        model: None, curve: None,
     });
     doc.nodes.push(NodeDoc {
         id: "out".into(),
@@ -263,7 +312,7 @@ fn bypass_doc() -> Doc {
         params: BTreeMap::new(),
         bypass: false,
         pos: Some([1400.0, 400.0]),
-        model: None, curve: None, col: None,
+        model: None, curve: None,
     });
     doc.nodes.push(out_master());
     doc.edges.push(EdgeDoc {
@@ -318,9 +367,16 @@ fn rebuild(sh: &Shared) -> Result<(), String> {
         .unwrap()
         .channels
         .iter()
-        .flat_map(|c| c.blocks.iter().filter(|b| b.bypass).map(|b| (b.id.clone(), true)))
+        .flat_map(|c| {
+            c.blocks
+                .iter()
+                .filter(|b| b.bypass)
+                .map(|b| (b.id.clone(), true))
+        })
         .collect();
-    sh.handle.push(Cmd::Swap(ex, bypass)).map_err(|e| e.to_string())?;
+    sh.handle
+        .push(Cmd::Swap(ex, bypass))
+        .map_err(|e| e.to_string())?;
     *sh.handle.node_ids.lock().unwrap() = ids;
     *sh.handle.rate_mismatches.lock().unwrap() = Vec::new();
     sh.rev.fetch_add(1, Ordering::Release);
@@ -337,18 +393,40 @@ fn compile(sh: &Shared) -> Result<Executor, String> {
         .build_in_with(&sh.registry, &sh.handle.preset_dir, &resolver)
         .map_err(|e| e.to_string())?;
     // Routings are realised here, at compile time; `to_doc` only carries them.
-    sh.rig.lock().unwrap().apply_routings(&mut g, &sh.registry)?;
+    sh.rig
+        .lock()
+        .unwrap()
+        .apply_routings(&mut g, &sh.registry)?;
     Executor::compile_owned(&mut g, sh.handle.sample_rate, sh.handle.block())
         .map_err(|e| e.to_string())
 }
 
-fn set_param(sh: &Shared, channel: &str, block: &str, param: &str, value: f32) -> Result<(), String> {
+fn set_param(
+    sh: &Shared,
+    channel: &str,
+    block: &str,
+    param: &str,
+    value: f32,
+) -> Result<(), String> {
     let (nidx, pidx) = {
         let rig = sh.rig.lock().unwrap();
-        let ch = rig.channel(channel).ok_or_else(|| format!("no such channel: {channel}"))?;
-        let node = ch.blocks.iter().find(|b| b.id == block).ok_or_else(|| format!("no such block: {block}"))?;
-        let spec = sh.registry.get(&node.block).ok_or_else(|| format!("unknown block type: {}", node.block))?;
-        let pidx = spec.params.iter().position(|p| p.id == param).ok_or_else(|| format!("no such param: {param}"))?;
+        let ch = rig
+            .channel(channel)
+            .ok_or_else(|| format!("no such channel: {channel}"))?;
+        let node = ch
+            .blocks
+            .iter()
+            .find(|b| b.id == block)
+            .ok_or_else(|| format!("no such block: {block}"))?;
+        let spec = sh
+            .registry
+            .get(&node.block)
+            .ok_or_else(|| format!("unknown block type: {}", node.block))?;
+        let pidx = spec
+            .params
+            .iter()
+            .position(|p| p.id == param)
+            .ok_or_else(|| format!("no such param: {param}"))?;
         (sh.handle.node_index(block), pidx)
     };
     let nidx = nidx.ok_or_else(|| format!("block not in the compiled graph: {block}"))?;
@@ -358,7 +436,13 @@ fn set_param(sh: &Shared, channel: &str, block: &str, param: &str, value: f32) -
         let node = ch.blocks.iter_mut().find(|b| b.id == block).unwrap();
         node.params.insert(param.to_string(), value);
     }
-    sh.handle.push(Cmd::SetParam { node: nidx, param: pidx, value }).map_err(|e| e.to_string())?;
+    sh.handle
+        .push(Cmd::SetParam {
+            node: nidx,
+            param: pidx,
+            value,
+        })
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -393,12 +477,20 @@ fn set_curve(sh: &Shared, channel: &str, block: &str, value: &Value) -> Result<(
 fn set_master_volume(sh: &Shared, channel: &str, value: f32) -> Result<(), String> {
     let nidx = {
         let mut rig = sh.rig.lock().unwrap();
-        let ch = rig.channel_mut(channel).ok_or_else(|| format!("no such channel: {channel}"))?;
+        let ch = rig
+            .channel_mut(channel)
+            .ok_or_else(|| format!("no such channel: {channel}"))?;
         ch.master_volume = value;
         sh.handle.node_index(&master_id(channel))
     };
     if let Some(nidx) = nidx {
-        sh.handle.push(Cmd::SetParam { node: nidx, param: 0, value }).map_err(|e| e.to_string())?;
+        sh.handle
+            .push(Cmd::SetParam {
+                node: nidx,
+                param: 0,
+                value,
+            })
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -438,18 +530,26 @@ fn set_master_out_volume(sh: &Shared, value: f32) -> Result<(), String> {
 fn set_bypass(sh: &Shared, channel: &str, block: &str, on: bool) -> Result<(), String> {
     let nidx = {
         let mut rig = sh.rig.lock().unwrap();
-        let ch = rig.channel_mut(channel).ok_or_else(|| format!("no such channel: {channel}"))?;
-        let node = ch.blocks.iter_mut().find(|b| b.id == block).ok_or_else(|| format!("no such block: {block}"))?;
+        let ch = rig
+            .channel_mut(channel)
+            .ok_or_else(|| format!("no such channel: {channel}"))?;
+        let node = ch
+            .blocks
+            .iter_mut()
+            .find(|b| b.id == block)
+            .ok_or_else(|| format!("no such block: {block}"))?;
         node.bypass = on;
         sh.handle.node_index(block)
     };
     if let Some(nidx) = nidx {
-        sh.handle.push(Cmd::SetBypass { node: nidx, on }).map_err(|e| e.to_string())?;
+        sh.handle
+            .push(Cmd::SetBypass { node: nidx, on })
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
-fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str, col: Option<u8>) -> Result<(), String> {
+fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str) -> Result<(), String> {
     if sh.registry.get(btype).is_none() {
         return Err(format!("unknown block type: {btype}"));
     }
@@ -459,10 +559,7 @@ fn add_block(sh: &Shared, channel: &str, btype: &str, name: &str, col: Option<u8
             return Err(format!("no such channel: {channel}"));
         }
         // Placeholder position; the UI does not use it.
-        match rig.add_block_as(channel, btype, name, [0.0, 0.0], col) {
-            Ok(_) => {}
-            Err(e) => return Err(e),
-        }
+        rig.add_block_as(channel, btype, name, [0.0, 0.0]);
     }
     rebuild(sh)
 }
@@ -483,7 +580,11 @@ fn move_block(sh: &Shared, channel: &str, block: &str, to: usize) -> Result<(), 
     rebuild(sh)
 }
 
-fn create_routing(sh: &Shared, source: RoutingEndpoint, dest: RoutingEndpoint) -> Result<(), String> {
+fn create_routing(
+    sh: &Shared,
+    source: RoutingEndpoint,
+    dest: RoutingEndpoint,
+) -> Result<(), String> {
     {
         let mut rig = sh.rig.lock().unwrap();
         rig.create_routing(&source, &dest)?;
@@ -522,21 +623,6 @@ fn list_routings(sh: &Shared) -> Value {
     json!({ "routings": serde_json::to_value(&rig.routings).unwrap_or_else(|_| json!([])) })
 }
 
-/// Move a block from one channel to a column in another channel.
-fn place_block(
-    sh: &Shared,
-    channel: &str,
-    block: &str,
-    to_channel: &str,
-    col: u8,
-) -> Result<(), String> {
-    {
-        let mut rig = sh.rig.lock().unwrap();
-        rig.place_block(channel, block, to_channel, col)?;
-    }
-    rebuild(sh)
-}
-
 /// Parse `{ "channel": "...", "block": "..." }` from a command's args.
 fn endpoint(args: &Value, key: &str) -> Result<RoutingEndpoint, String> {
     let o = args.get(key).ok_or_else(|| key.to_string())?;
@@ -548,25 +634,27 @@ fn endpoint(args: &Value, key: &str) -> Result<RoutingEndpoint, String> {
 fn set_sources(sh: &Shared, channel: &str, sources: Vec<String>) -> Result<(), String> {
     {
         let mut rig = sh.rig.lock().unwrap();
-        let ch = rig.channel_mut(channel).ok_or_else(|| format!("no such channel: {channel}"))?;
-        ch.sources = if sources.is_empty() { vec![IN.to_string()] } else { sources };
+        let ch = rig
+            .channel_mut(channel)
+            .ok_or_else(|| format!("no such channel: {channel}"))?;
+        ch.sources = if sources.is_empty() {
+            vec![IN.to_string()]
+        } else {
+            sources
+        };
     }
     rebuild(sh)
-}
-
-fn set_muted(sh: &Shared, channel: &str, muted: bool) -> Result<(), String> {
-    let mut rig = sh.rig.lock().unwrap();
-    rig.channel_mut(channel)
-        .ok_or_else(|| format!("no such channel: {channel}"))?;
-    rig.set_muted(channel, muted)
-        .map_err(|e| format!("set_mute: {e}"))?;
-    Ok(())
 }
 
 fn load_preset(sh: &Shared, name: &str) -> Result<(), String> {
     let doc = {
         let store = sh.store.lock().unwrap();
-        store.presets.iter().find(|(n, _)| n == name).map(|(_, d)| d.clone()).ok_or_else(|| format!("no such preset: {name}"))?
+        store
+            .presets
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| d.clone())
+            .ok_or_else(|| format!("no such preset: {name}"))?
     };
     let rig = Rig::from_doc(&doc);
     {
@@ -647,18 +735,35 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
     let b = |k: &str| args.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
 
     match cmd {
+<<<<<<< HEAD
+        "getState" | "setParam" | "setMasterVolume" | "setBypass" | "addBlock" | "removeBlock"
+        | "moveBlock" | "setSources" | "createRouting" | "removeRouting" | "setEnabled"
+        | "setGain" | "setInputGain" | "setMasterOutVolume" | "loadPreset" | "setSource"
+        | "savePreset" | "deletePreset" | "renamePreset" => {
+=======
         "getState" | "setParam" | "setMasterVolume" | "setBypass" | "addBlock"
         | "removeBlock" | "moveBlock" | "setSources" | "createRouting"
         | "removeRouting" | "setEnabled" | "setGain" | "setInputGain" | "setMasterOutVolume"
-        | "loadPreset" | "nextPreset" | "prevPreset" | "setSource" | "savePreset" | "deletePreset" | "renamePreset" | "setMute" => {
+        | "loadPreset" | "nextPreset" | "prevPreset" | "setSource" | "savePreset" | "deletePreset" | "renamePreset" => {
+>>>>>>> origin/develop
             match cmd {
                 "getState" => {},
                 "setParam" => {
+<<<<<<< HEAD
+                    set_param(
+                        sh,
+                        &s("channel").ok_or("channel")?,
+                        &s("block").ok_or("block")?,
+                        &s("param").ok_or("param")?,
+                        f("value"),
+                    )?;
+=======
                     if s("param").as_deref() == Some("curve") {
                         set_curve(sh, &s("channel").ok_or("channel")?, &s("block").ok_or("block")?, args.get("value").ok_or("value")?)?;
                     } else {
                         set_param(sh, &s("channel").ok_or("channel")?, &s("block").ok_or("block")?, &s("param").ok_or("param")?, f("value"))?;
                     }
+>>>>>>> origin/develop
                 }
                 "setMasterVolume" => {
                     set_master_volume(sh, &s("channel").ok_or("channel")?, f("value"))?;
@@ -670,31 +775,50 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
                     set_master_out_volume(sh, f("value"))?;
                 }
                 "setBypass" => {
-                    set_bypass(sh, &s("channel").ok_or("channel")?, &s("block").ok_or("block")?, b("bypass"))?;
+                    set_bypass(
+                        sh,
+                        &s("channel").ok_or("channel")?,
+                        &s("block").ok_or("block")?,
+                        b("bypass"),
+                    )?;
                 }
                 "addBlock" => {
-                    let col = args.get("col").and_then(|v| v.as_u64()).map(|v| v as u8);
-                    add_block(sh, &s("channel").ok_or("channel")?, &s("type").ok_or("type")?, &s("name").unwrap_or_default(), col)?;
-                }
-                "placeBlock" => {
-                    let to_channel = args.get("toChannel").and_then(|v| v.as_str()).ok_or("toChannel")?;
-                    let block = s("block").ok_or("block")?;
-                    let col = args.get("col").and_then(|v| v.as_u64()).ok_or("col")?;
-                    let col = col as u8;
-                    place_block(sh, &s("channel").ok_or("channel")?, &block, to_channel, col)?;
+                    add_block(
+                        sh,
+                        &s("channel").ok_or("channel")?,
+                        &s("type").ok_or("type")?,
+                        &s("name").unwrap_or_default(),
+                    )?;
                 }
                 "removeBlock" => {
+<<<<<<< HEAD
+                    remove_block(
+                        sh,
+                        &s("channel").ok_or("channel")?,
+                        &s("block").ok_or("block")?,
+                    )?;
+=======
                     remove_block(sh, &s("channel").ok_or("channel")?.as_str(), &s("block").ok_or("block")?.as_str())?;
+>>>>>>> origin/develop
                 }
                 "moveBlock" => {
                     let to = args.get("to").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                    move_block(sh, &s("channel").ok_or("channel")?, &s("block").ok_or("block")?, to)?;
+                    move_block(
+                        sh,
+                        &s("channel").ok_or("channel")?,
+                        &s("block").ok_or("block")?,
+                        to,
+                    )?;
                 }
                 "setSources" => {
                     let sources: Vec<String> = args
                         .get("sources")
                         .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
                         .unwrap_or_default();
                     set_sources(sh, &s("channel").ok_or("channel")?, sources)?;
                 }
@@ -735,11 +859,16 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
                     };
                     sh.source.store(v, Ordering::Relaxed);
                 }
-                "renamePreset" => {
-                    rename_preset(sh, &s("from").ok_or("from")?, &s("to").ok_or("to")?)?;
+                "loadPreset" => {
+                    load_preset(sh, &s("name").ok_or("name")?)?;
                 }
-                "setMute" => {
-                    set_muted(sh, &s("channel").ok_or("channel")?, b("muted"))?;
+                "setSource" => {
+                    let v = match s("source").as_deref() {
+                        Some("live") => 1u8,
+                        Some("silence") => 2u8,
+                        _ => 0u8,
+                    };
+                    sh.source.store(v, Ordering::Relaxed);
                 }
                 _ => unreachable!(),
             }
@@ -753,6 +882,38 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
             }
             Ok(snapshot(sh))
         }
+<<<<<<< HEAD
+        "getModel" => {
+            let id = s("id").ok_or("id")?;
+            sh.downloads
+                .get_model(&id)
+                .map(|r| json!(r))
+                .ok_or_else(|| format!("no such model: {id}"))
+        }
+        "listModels" => Ok(sh.downloads.with_index(|i| {
+            serde_json::to_value(download::list_models(i, args)).unwrap_or_else(|_| json!({}))
+        })),
+        "listDownloads" => Ok(json!({ "downloads": sh.downloads.list() })),
+        "downloadModel" => {
+            let id = s("id").ok_or("id")?;
+            let url = s("url");
+            let outcome = sh
+                .downloads
+                .enqueue(&id, url.as_deref())
+                .map_err(|e| e.to_string())?;
+            let rec = sh.downloads.get_model(&id);
+            Ok(json!({
+                "id": id,
+                "outcome": outcome,
+                "local_path": rec.as_ref().and_then(|r| r.local_path.clone()),
+                "local": rec.as_ref().and_then(|r| r.local.clone()),
+            }))
+        }
+        "cancelDownload" => {
+            let id = s("id").ok_or("id")?;
+            Ok(json!({ "cancelled": sh.downloads.cancel(&id) }))
+        }
+=======
         "setConfig" => {
             // The I/O buffer size is the only config the UI can change at runtime.
             // The sample rate is set once at startup; changing it would require
@@ -773,6 +934,7 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
                 "roundTripLatencyMs": (round_trip_ms * 100.0).round() / 100.0,
             }))
         }
+>>>>>>> origin/develop
         "listPresets" => Ok(json!({ "presets": sh.presets() })),
         "listRoutings" => Ok(list_routings(sh)),
         "engine.wait" => {
@@ -802,14 +964,24 @@ fn apply(sh: &Shared, cmd: &str, args: &Value) -> Result<Value, String> {
 // Server
 // ---------------------------------------------------------------------------
 
-async fn handle_client(ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>, sh: Arc<Shared>) {
+async fn handle_client(
+    ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    sh: Arc<Shared>,
+) {
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     sh.clients.lock().unwrap().push(tx.clone());
-    eprintln!("pedal-engine: client connected ({} total)", sh.clients.lock().unwrap().len());
+    eprintln!(
+        "pedal-engine: client connected ({} total)",
+        sh.clients.lock().unwrap().len()
+    );
 
     // Greet with a full snapshot so a reconnecting UI never has to ask.
-    if sink.send(Message::Text(state_event(&sh).into())).await.is_err() {
+    if sink
+        .send(Message::Text(state_event(&sh).into()))
+        .await
+        .is_err()
+    {
         return;
     }
 
@@ -888,7 +1060,9 @@ async fn meters_loop(sh: Arc<Shared>) {
         }
         let m = &sh.handle.meters;
         let out = read_f32(&m.out_peak);
-        let cpu = read_f32(&m.callback_s) / (crate::audio::MAX_BLOCK as f32 / sh.handle.sample_rate) * 100.0;
+        let cpu = read_f32(&m.callback_s)
+            / (crate::audio::MAX_BLOCK as f32 / sh.handle.sample_rate)
+            * 100.0;
         let xruns = m.xruns.load(Ordering::Relaxed);
         // Per-band gain reduction / output level of the multiband compressor.
         let bands: Vec<_> = m
@@ -896,11 +1070,9 @@ async fn meters_loop(sh: Arc<Shared>) {
             .iter()
             .map(|b| json!({"band": b.band, "gr_db": b.gr_db, "out_db": b.out_db}))
             .collect();
-        // Smart noise gate peak reduction (dB, >= 0).
-        let smart_gate_reduction = read_f32(&m.reduction_db);
         let text = json!({
             "type":"event","event":"meters",
-            "payload":{"in":0.0,"out":out,"cpu":cpu,"xruns":xruns,"bands":bands,"gateReduction":smart_gate_reduction}
+            "payload":{"in":0.0,"out":out,"cpu":cpu,"xruns":xruns,"bands":bands}
         })
         .to_string();
         broadcast(&sh, text, None);
@@ -915,12 +1087,18 @@ async fn tuner_loop(sh: Arc<Shared>) {
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tick.tick().await;
-        eprintln!("DEBUG tuner_loop: clients={}, now", sh.clients.lock().unwrap().len());
+        eprintln!(
+            "DEBUG tuner_loop: clients={}, now",
+            sh.clients.lock().unwrap().len()
+        );
         if sh.clients.lock().unwrap().is_empty() {
             continue;
         }
         let r = sh.handle.meters.tuner.lock().unwrap().clone();
-        eprintln!("DEBUG tuner_loop: broadcasting active={} freq={:?}", r.active, r.freq);
+        eprintln!(
+            "DEBUG tuner_loop: broadcasting active={} freq={:?}",
+            r.active, r.freq
+        );
         let text = json!({
             "type": "event",
             "event": "tuner",
@@ -933,7 +1111,8 @@ async fn tuner_loop(sh: Arc<Shared>) {
                 "clarity": r.clarity,
                 "reference": crate::tuner::REFERENCE_HZ,
             }
-        }).to_string();
+        })
+        .to_string();
         broadcast(&sh, text, None);
     }
 }
@@ -948,7 +1127,9 @@ pub async fn serve(sh: Arc<Shared>) -> Result<(), String> {
 /// Split out from [`serve`] so a test (or a Pi whose [`PORT`] is taken) can
 /// bind somewhere else.
 pub async fn serve_port(sh: Arc<Shared>, port: u16) -> Result<(), String> {
-    let listener = TcpListener::bind(("127.0.0.1", port)).await.map_err(|e| e.to_string())?;
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|e| e.to_string())?;
     eprintln!("pedal-engine: ipc listening on ws://127.0.0.1:{port}");
     serve_listener(sh, &listener).await
 }
@@ -965,6 +1146,15 @@ pub async fn serve_listener(sh: Arc<Shared>, listener: &TcpListener) -> Result<(
     );
     tokio::spawn(tuner_loop(sh.clone()));
     tokio::spawn(meters_loop(sh.clone()));
+    let rx = sh.download_events.lock().unwrap().take();
+    if let Some(mut rx) = rx {
+        let sh = sh.clone();
+        tokio::spawn(async move {
+            while let Some(ev) = rx.recv().await {
+                broadcast(&sh, format_download_event(&ev), None);
+            }
+        });
+    }
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let sh = sh.clone();

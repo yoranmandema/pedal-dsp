@@ -2,14 +2,18 @@ import { useEffect } from "preact/hooks";
 import { error, init, notice, ready } from "./state";
 import { TopBar } from "./components/TopBar";
 import { Rack } from "./components/Rack";
-import { GridCanvas } from "./components/GridCanvas";
+import { Chain } from "./components/Chain";
 import { Editor } from "./components/Editor";
 import { PresetBrowser } from "./components/PresetBrowser";
 import { ModelBrowser } from "./components/ModelBrowser";
 import { AddBlockModal } from "./components/AddBlockModal";
 import { TunerModal } from "./components/TunerModal";
+<<<<<<< HEAD
+import { DownloadsPanel } from "./components/DownloadsPanel";
+=======
 import { FootswitchPanel } from "./components/FootswitchPanel";
-import { GainStagingModal } from "./components/GainStagingModal";
+>>>>>>> origin/develop
+import { SelectionRing } from "./selection";
 
 export function App() {
   useEffect(() => {
@@ -46,7 +50,7 @@ export function App() {
       <TopBar />
       <div class="main grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] tab:grid-cols-[240px_minmax(0,1fr)] tab:grid-rows-1">
         <Rack />
-        <GridCanvas />
+        <Chain />
       </div>
       <Editor />
       <TunerModal />
@@ -54,7 +58,10 @@ export function App() {
       <FootswitchPanel />
       <ModelBrowser />
       <AddBlockModal />
-      <GainStagingModal />
+      <DownloadsPanel />
+      {/* Drawn above the chain but outside every scrolling container, so the
+          ring is never clipped by the strip or the panel. */}
+      <SelectionRing />
       {/* Command failures surface here instead of failing silently. It shares
           the bar's own grid cell, so it tracks the bar's height at every width
           (a fixed `bottom` would only be right while the bar is `--ui-bar`

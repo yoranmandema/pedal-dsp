@@ -36,8 +36,6 @@ export interface Block {
   name: string;
   bypass: boolean;
   params: Record<string, number>;
-  /** Grid column, 0..7. Unique within a channel; cells may be empty. */
-  col: number;
 }
 
 export interface Channel {
@@ -45,9 +43,6 @@ export interface Channel {
   name: string;
   volume: number;
   sources: string[];
-  /** Silenced at the channel output; independent of `volume`. */
-  muted: boolean;
-  /** Ordered by `col`. */
   blocks: Block[];
 }
 
@@ -68,33 +63,6 @@ export interface Routing {
   dest: RoutingEndpoint;
   enabled: boolean;
   gain: number;
-}
-
-/** Live gain-staging state, updated on `gain_staging_level` and
- * `measure_complete` events. UI-only — the engine snapshot never includes it. */
-export interface GainStagingState {
-  /** Selected instrument type (from GainStagingModal). */
-  instrument?: string;
-  /** Current input level in dBFS (-60 = silent). */
-  currentDb?: number;
-  /** Peak level tracked during the current measurement. */
-  peakDb?: number;
-  /** Gain recommended by the last measurement, in dB. */
-  recommendedGain?: number;
-  /** Average measured level from the last measurement, in dBFS. */
-  measuredAvg?: number;
-  /** Peak measured level from the last measurement, in dBFS. */
-  measuredPeak?: number;
-  /** Dynamic range of the last measurement. */
-  sdr?: number;
-  /** Profile name used for the last measurement, if any. */
-  profileName?: string;
-  /** Profile names from the last `gain_staging_profiles` event. UI-only. */
-  profileNames?: string[];
-  /** Whether a level stream is active. */
-  active?: boolean;
-  /** Progress of the measurement in percent (0–100). */
-  progress?: number;
 }
 
 export interface State {
@@ -123,10 +91,6 @@ export interface State {
    * Overdubbing 3 / Stopped 4). Sent on every state event; the UI reads it
    * for the banner and the trigger buttons. */
   looper_state?: number;
-  /** Whether the gain-staging modal is open. UI-only. */
-  gainStagingOpen?: boolean;
-  /** Live gain-staging snapshot from the engine. UI-only. */
-  gainStaging?: GainStagingState;
 }
 
 /** Engine's config endpoint response: the I/O buffer-size config and latency. */
@@ -143,11 +107,6 @@ export interface Meters {
   out: number;
   cpu: number;
   xruns: number;
-  /** 0–100 dB reduction from compressor; optional, set per-block */
-  gateReduction?: number;
-  compressorReduction?: number;
-  /** Per-band gain reduction for an active multiband block (absent otherwise). */
-  bands?: ReadonlyArray<{ band: string; gr_db: number; out_db: number }>;
 }
 
 // --- Messages --------------------------------------------------------------
@@ -205,66 +164,32 @@ export interface ErrorEvent {
   payload: { message: string };
 }
 
-// --- Gain Staging ----------------------------------------------------------
-
-export type GainStagingAction =
-  | "start_measure"
-  | "stop_measure"
-  | "save_profile"
-  | "load_profile"
-  | "delete_profile"
-  | "list_profiles"
-  | "apply";
-
-export interface GainStagingRequest extends Request {
-  type: "req";
-  id: number;
-  cmd: "gain_staging";
-  args: { action: GainStagingAction } & GainStagingArgs;
+<<<<<<< HEAD
+export interface DownloadItem {
+  id: string;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  received: number;
+  total: number;
+  percent: number; // 0...100
+  local_path: string;
+  error: string | null;
+  retries: number;
 }
 
-type GainStagingArgs =
-  | { action: "start_measure" }
-  | { action: "stop_measure" }
-  | { action: "save_profile"; name: string }
-  | { action: "load_profile"; name: string }
-  | { action: "delete_profile"; name: string }
-  | { action: "list_profiles" }
-  | { action: "apply"; profile_name: string; input_trim: number; output_trim: number };
-
-export type GainStagingLevelEvent =
-  | {
-      type: "event";
-      event: "gain_staging_level";
-      payload: { level: number; peak_level: number; active: boolean };
-    }
-  | {
-      type: "event";
-      event: "measure_complete";
-      payload: { profile_name: string; recommended_input: number; recommended_output: number; sdr: number };
-    }
-  | {
-      type: "event";
-      event: "gain_staging_profiles";
-      payload: { profiles: string[] };
-    };
-
-export function isGainStaging(msg: ServerMessage): msg is GainStagingLevelEvent | TunerEvent {
-  return (
-    msg.type === "event" &&
-    (msg.event === "gain_staging_level" || msg.event === "measure_complete" || msg.event === "gain_staging_profiles")
-  );
+export interface DownloadEvent {
+  type: "event";
+  event: "download";
+  payload: DownloadItem;
 }
 
-export type ServerMessage =
-  | Response
-  | StateEvent
-  | MetersEvent
-  | LooperEvent
-  | TunerEvent
-  | DownloadEvent
-  | GainStagingLevelEvent
-  | ErrorEvent;
+export function isDownload(msg: ServerMessage): msg is DownloadEvent {
+  return msg.type === "event" && msg.event === "download";
+}
+
+export type ServerMessage = Response | StateEvent | MetersEvent | TunerEvent | DownloadEvent | ErrorEvent;
+=======
+export type ServerMessage = Response | StateEvent | MetersEvent | LooperEvent | TunerEvent | ErrorEvent;
+>>>>>>> origin/develop
 
 export function isState(msg: ServerMessage): msg is StateEvent {
   return msg.type === "event" && msg.event === "state";
@@ -289,39 +214,6 @@ export interface LooperEvent {
 
 export function isLooper(msg: ServerMessage): msg is LooperEvent {
   return msg.type === "event" && msg.event === "looper";
-}
-
-/** Model download item reported by the engine. */
-export interface DownloadItem {
-  /** Unique download id (UUID). */
-  id: string;
-  /** Model name or path. */
-  name: string;
-  /** One of: queued | progress | completed | paused | error | cancelled. */
-  status: string;
-  /** Progress fraction 0..1, or null when not applicable. */
-  progress: number | null;
-  /** Bytes received so far, or null. */
-  receivedBytes: number | null;
-  /** Bytes total, or null if unknown. */
-  totalBytes: number | null;
-  /** Resolved local file path (present when status is completed). */
-  path: string | null;
-  /** Error message (present when status is error). */
-  error: string | null;
-  /** Model index id (the key for the model index entry). */
-  modelId: string;
-}
-
-/** Download status event, emitted whenever a download changes. */
-export interface DownloadEvent {
-  type: "event";
-  event: "download";
-  payload: DownloadItem;
-}
-
-export function isDownload(msg: ServerMessage): msg is DownloadEvent {
-  return msg.type === "event" && msg.event === "download";
 }
 
 export function asState(payload: unknown): State {

@@ -4,27 +4,24 @@
 import { effect, signal } from "@preact/signals";
 import { createBridge, type Bridge } from "./bridge";
 import { type BlockPayload } from "./dnd";
-import type { Config } from "./protocol";
+import { type Config } from "./protocol";
 import {
   asState,
+<<<<<<< HEAD
   isDownload,
-  isGainStaging,
+=======
   isLooper,
+>>>>>>> origin/develop
   isMeters,
+  type DownloadItem,
   isState,
   isTuner,
-  type DownloadItem,
-  type GainStagingLevelEvent,
-  type GainStagingState,
   type Meters,
   type Routing,
   type RoutingEndpoint,
   type State,
   type Tuner,
 } from "./protocol";
-
-// Re-export types used by components from state.ts
-export { type DownloadItem } from "./protocol";
 
 export const bridge: Bridge = createBridge();
 
@@ -48,8 +45,8 @@ export const selectedRouting = signal<string | null>(null);
 /** Whether the preset browser modal is open. */
 export const presetsOpen = signal(false);
 export const footswitchOpen = signal(false);
-/** Grid cell the add-block picker targets; null when the picker is closed. */
-export const addBlockFor = signal<{ channel: string; col: number } | null>(null);
+/** Channel the add-block picker targets; null when the picker is closed. */
+export const addBlockFor = signal<string | null>(null);
 /** Current filter text of the add-block picker. */
 export const blockQuery = signal("");
 /** The tuner reading, updated on `event: tuner` at 20 Hz. Always-mounted: the
@@ -76,39 +73,44 @@ export function dismissDownload(id: string): void {
   downloads.value = downloads.value.filter((d) => d.id !== id);
 }
 
+export function cancelDownload(id: string): void {
+  void bridge.request("cancelDownload", { id }).catch(() => {});
+}
+
+/** Queue a download; the detail view calls this with the model's index id. */
+export async function downloadModel(id: string, url?: string): Promise<unknown> {
+  return bridge.request("downloadModel", url ? { id, url } : { id });
+}
+
 /** Whether the tuner modal is open. */
 export const tunerOpen = signal(false);
-/** Whether the gain-staging modal is open. */
-export const gainStagingOpen = signal(false);
-/** Live gain-staging snapshot from the engine. */
-export const gainStaging = signal<GainStagingState>({});
 /**
  * The block type selected in the browser (rack or picker), for the keyboard
- * path: Enter/Space on a row selects it here, then activating an empty grid
- * cell (click or Enter) places it in that cell and clears the choice.
+ * path: Enter/Space on a row selects it here, then the channel view's
+ * "Add selected block" button inserts it at the end of that channel.
  *
- * Null when nothing is selected. Survives focus moves, so Tab can go from the
- * rack to the grid without losing the choice.
+ * Null when nothing is selected. Survives across channel rows, so Tab can
+ * move from the rack to the chain without losing the choice.
  */
 export const selectedBlockType = signal<BlockPayload | null>(null);
 /**
  * The block type a touch long-press picked up from the rack, for the duration
- * of the gesture. The grid reads it on `pointerup` to add the block in the
- * empty cell under the finger. Null when no touch drag is in flight.
+ * of the gesture. The channel view reads it on `pointerup` to insert the block
+ * at the slot under the finger. Null when no touch drag is in flight.
  *
  * A module-level signal (rather than a prop) because the rack row that starts
- * the gesture and the grid that finishes it are not in a parent/child
- * relationship: `Rack` and `GridCanvas` are siblings.
+ * the gesture and the channel that finishes it are not in a parent/child
+ * relationship: `Rack` and `Chain` are siblings.
  */
 export const touchDragBlock = signal<BlockPayload | null>(null);
 
-/** The drop surface a touch drag is currently over, by id (`"grid"`). */
+/** The channel a touch drag is currently over, by id. */
 export const touchDragOver = signal<string | null>(null);
 
-/** Open the picker for cell `col` of `channel`, resetting any previous search. */
-export function openBlockPicker(channel: string, col: number): void {
+/** Open the picker over `channel`, resetting any previous search. */
+export function openBlockPicker(channel: string): void {
   blockQuery.value = "";
-  addBlockFor.value = { channel, col };
+  addBlockFor.value = channel;
 }
 
 /** Highest revision applied. See `fold`. */
@@ -127,6 +129,7 @@ function fold(next: State): boolean {
   if (next.rev < lastRev) lastRev = -1;
   lastRev = next.rev;
   state.value = next;
+  console.log("[state] fold rev=", next.rev, "state.value===next?", state.value === next);
   ready.value = true;
   // A snapshot means the engine is reachable; drop any boot-time error so a
   // slow-starting engine doesn't leave the UI stuck on the error screen.
@@ -140,37 +143,19 @@ export async function init(): Promise<void> {
     if (isState(msg)) fold(asState(msg.payload));
     else if (isMeters(msg)) meters.value = msg.payload;
     else if (isTuner(msg)) tuner.value = msg.payload;
-    else if (isLooper(msg)) looperFrac.value = msg.payload.frac;
+<<<<<<< HEAD
     else if (isDownload(msg)) upsertDownload(msg.payload);
-    else if (isGainStaging(msg)) {
-      const ev = msg as GainStagingLevelEvent;
-      if (ev.event === "gain_staging_level") {
-        gainStaging.value = {
-          ...gainStaging.value,
-          currentDb: ev.payload.level,
-          peakDb: ev.payload.peak_level,
-          active: ev.payload.active,
-        };
-      } else if (ev.event === "measure_complete") {
-        gainStaging.value = {
-          ...gainStaging.value,
-          profileName: ev.payload.profile_name,
-          recommendedGain: ev.payload.recommended_input,
-          measuredAvg: ev.payload.recommended_input,
-          measuredPeak: ev.payload.recommended_output,
-          sdr: ev.payload.sdr,
-          active: false,
-          progress: 100,
-        };
-      } else if (ev.event === "gain_staging_profiles") {
-        // Don't overwrite live snapshot fields; just store the names list.
-        const prev = gainStaging.value;
-        if (prev) {
-          gainStaging.value = { ...prev, profileNames: ev.payload.profiles };
-        }
-      }
-    }
+=======
+    else if (isLooper(msg)) looperFrac.value = msg.payload.frac;
+>>>>>>> origin/develop
   });
+  void bridge
+    .request("listDownloads")
+    .then((r) => {
+      const list = (r as { downloads?: DownloadItem[] }).downloads ?? [];
+      list.forEach(upsertDownload);
+    })
+    .catch(() => {});
   try {
     fold(asState(await bridge.request("getState")));
     // Populate the buffer-size dropdown once; the engine greets every new
@@ -262,36 +247,45 @@ export const setMasterVolume = (channel: string, value: number) =>
 export const setMasterOutVolume = (value: number) =>
   mutate("setMasterOutVolume", { value });
 
-/** Add a block. Without `col` the engine picks the column (after the last
- *  block, else the lowest free one); with `col` it must be a free cell. */
-export const addBlock = (channel: string, type: string, name: string, col?: number) =>
-  mutate("addBlock", col === undefined ? { channel, type, name } : { channel, type, name, col });
-
-/** Move `block` from `channel` into cell `col` of `toChannel` (may be the same
- *  channel). The engine refuses an occupied cell and prunes routings the move
- *  invalidates. */
-export const placeBlock = (channel: string, block: string, toChannel: string, col: number) =>
-  mutate("placeBlock", { channel, block, toChannel, col });
-
-/** Mute or unmute a channel's output. Does not touch its volume. */
-export const setMute = (channel: string, muted: boolean) =>
-  mutate("setMute", { channel, muted });
+export const addBlock = (channel: string, type: string, name: string) =>
+  mutate("addBlock", { channel, type, name });
 
 /**
- * Add a block of type `entry` into cell `col` of `channel`, then select it.
+ * Insert a block at the end of `channel` — the keyboard path.
  *
- * The new id is found by diffing the channel's block ids across the add, which
- * is robust to the engine's name-derived id suffixing (`amp`, `amp2`, …). If
- * the engine refuses (occupied cell, unknown type) the toast says why and the
- * selection is left alone.
+ * Same as `addBlock`, but it also clears the browser selection, because the
+ * choice has been consumed. `addBlock` itself stays a bare append so the rack
+ * click and the picker keep their existing behaviour.
  */
-export async function addBlockAt(channel: string, entry: BlockPayload, col: number): Promise<void> {
-  const ids = (ch: string) =>
-    (state.value?.channels.find((c) => c.id === ch)?.blocks ?? []).map((b) => b.id);
-  const before = new Set(ids(channel));
-  await addBlock(channel, entry.type, entry.name, col);
-  const added = ids(channel).find((id) => !before.has(id));
-  if (added) select(channel, added);
+export function appendSelectedBlock(channel: string, entry: BlockPayload): void {
+  selectedBlockType.value = null;
+  void addBlock(channel, entry.type, entry.name);
+}
+
+/**
+ * Insert a block dragged from the browser at `index` in `channel`.
+ *
+ * The engine's `addBlock` appends, so this adds and then moves the new node
+ * into place. The new id is found by diffing the channel's block ids across the
+ * add, which is robust to the engine's name-derived id suffixing (`amp`, `amp2`,
+ * …). A drop on an empty channel is just the add.
+ */
+export async function insertBlock(
+  channel: string,
+  index: number,
+  entry: BlockPayload,
+): Promise<void> {
+  const before = new Set(
+    (state.value?.channels.find((c) => c.id === channel)?.blocks ?? []).map((b) => b.id),
+  );
+  await mutate("addBlock", { channel, type: entry.type, name: entry.name });
+  const blocks = state.value?.channels.find((c) => c.id === channel)?.blocks ?? [];
+  const added = blocks.find((b) => !before.has(b.id));
+  if (!added) return;
+  const to = Math.max(0, Math.min(index, blocks.length - 1));
+  if (to !== blocks.indexOf(added)) {
+    await mutate("moveBlock", { channel, block: added.id, to });
+  }
 }
 
 export const removeBlock = (channel: string, block: string) =>
@@ -699,16 +693,6 @@ export function openModelsPicker(channel: string): void {
   void requestModels();
   void seedIndexMeta();
   startModelsWatch();
-}
-
-/** Close the gain-staging modal. */
-export function closeGainStaging(): void {
-  gainStagingOpen.value = false;
-}
-
-/** Open the gain-staging modal. */
-export function openGainStaging(): void {
-  gainStagingOpen.value = true;
 }
 
 /** Close the model browser. */
