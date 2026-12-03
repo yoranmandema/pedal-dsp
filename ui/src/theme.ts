@@ -5,19 +5,20 @@
 import type { JSX } from "preact";
 import type { Category } from "./protocol";
 
-/** Hue (0-360) for each category. Chosen to stay legible on the dark theme. */
+/** Hue (0-360) for each category — derived from the §3.1 oklch values so
+  * `catStyle()` can keep returning { \"--cat-h\": <number> }. */
 export const HUES: Record<Category, number> = {
-  Modelling: 268, // violet — amps and cabs
-  Distortion: 10, // ember red
-  Tone: 42, // gold
-  Dynamics: 152, // green
-  Time: 206, // blue — delay/reverb
-  Modulation: 306, // magenta
-  Pitch: 186, // cyan
-  Utility: 222, // slate blue
-  "I/O": 0, // neutral
-  "Split/Merge": 96, // olive
-  Control: 24, // orange
+  Modelling: 295, // oklch(65% .17 295)
+  Distortion: 40, // oklch(68% .16 40)
+  Tone: 90, // oklch(80% .14 90)
+  Dynamics: 150, // oklch(72% .14 150)
+  Time: 245, // oklch(70% .11 245)
+  Modulation: 340, // oklch(68% .17 340)
+  Pitch: 195, // oklch(75% .11 195)
+  Utility: 265, // oklch(65% .12 265)
+  "I/O": 265, // oklch(70% .1 265)
+  "Split/Merge": 96, // oklch(70% .1 96)
+  Control: 24, // oklch(70% .1 24)
 };
 
 export function hue(category: Category): number {

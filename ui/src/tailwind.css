@@ -72,20 +72,24 @@
 
   /* Only the project's own palette. */
   --color-*: initial;
-  --color-bg: #101116;
-  --color-panel: #17181d;
-  --color-panel-2: #1d1f26;
-  --color-line: #2a2d36;
+  --color-bg: oklch(15.5% .006 260);
+  --color-panel: oklch(18.5% .006 260);
+  --color-panel-2: oklch(22.5% .007 260);
+  --color-line: oklch(28% .007 260);
   --color-line-soft: #22242c;
   --color-line-hi: #3a3d47;
-  --color-text: #e8eaef;
-  --color-muted: #8b909c;
+  --color-text: oklch(93% .005 260);
+  --color-muted: oklch(26% .007 260);
+  --color-muted-foreground: oklch(62% .01 260);
+  --color-border: oklch(28% .007 260);
   --color-amber: #e8a33d;
   --color-amber-dim: #7a5c25;
   --color-amber-hi: #f0b453;
   --color-amber-lo: #d18f22;
   --color-amber-edge: #f5c877;
   --color-amber-ink: #23180a;
+  --color-primary: oklch(80% .13 80);
+  --color-primary-foreground: oklch(20% .02 80);
   --color-ok: #4a8f5c;
   /* Surfaces, darkest to lightest. */
   --color-inset: #121318;
@@ -103,8 +107,8 @@
   --color-wire: oklch(80% 0.13 80);
   --color-wire-dim: oklch(34% 0.008 260);
 
-  --font-sans: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "IBM Plex Sans", -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Type scale. `base` is the app's body size. */
   --text-*: initial;
