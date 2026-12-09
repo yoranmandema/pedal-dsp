@@ -16,7 +16,7 @@
 // Only empty cells are drop targets; a block is never a drop target here (the
 // split gesture onto blocks is the cable card's, t_0fe28a1e).
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { Block, Channel } from "../protocol";
 import {
@@ -28,16 +28,15 @@ import {
   COLS,
   COL_W,
   GRID_X0,
+  HANDLE_DX,
   IN_X,
   OUT_X,
   ROWS,
-  blockPositions,
   blockRect,
-  cablePath,
   cellAt,
+  colX,
   rowWireStart,
   rowY,
-  splitAnchors,
   type Position,
 } from "../grid/geometry";
 import {
@@ -57,6 +56,7 @@ import {
   openBlockPicker,
   placeBlock,
   removeBlock,
+  removeRouting,
   select,
   selectRouting,
   selected,
@@ -64,6 +64,7 @@ import {
   state,
 } from "../state";
 import { catStyle } from "../theme";
+import GridCables from "./GridCables";
 import { BlockIcon, PlusIcon } from "./Icon";
 import { ChannelHeader } from "./ChannelHeader";
 
@@ -127,7 +128,6 @@ interface MoveDrag {
 function Wiring({ channels }: { channels: Channel[] }) {
   const s = state.value!;
   const routings = s.routings ?? [];
-  const positions = blockPositions(channels);
 
   return (
     <svg
@@ -210,23 +210,7 @@ function Wiring({ channels }: { channels: Channel[] }) {
         fill={WIRE}
       />
 
-      {/* Existing splits, drawn static until the cable card (t_0fe28a1e) makes
-          them interactive. */}
-      {routings.map((r) => {
-        const src = positions.get(r.source.block);
-        const dst = positions.get(r.dest.block);
-        if (!src || !dst) return null;
-        const a = splitAnchors(src, dst);
-        const d = cablePath(a.x1, a.y1, a.x2, a.y2);
-        return (
-          <g key={r.id} class="grid-cable" data-routing-id={r.id} data-enabled={r.enabled ? "true" : "false"}>
-            <path d={d} stroke={BG} stroke-width={6} fill="none" />
-            <path d={d} stroke={WIRE} stroke-width={2} stroke-opacity={r.enabled ? 1 : 0.35} fill="none" />
-            {r.enabled && <path class="wire-flow" d={d} stroke={BG} stroke-width={2} fill="none" />}
-            <circle cx={a.x1} cy={a.y1} r={4} fill={WIRE} fill-opacity={r.enabled ? 1 : 0.35} />
-          </g>
-        );
-      })}
+      {/* Interactive cables are rendered by <GridCables> below. */}
     </svg>
   );
 }
@@ -528,6 +512,20 @@ export function GridCanvas() {
     );
   })();
 
+  // --- Cable hover / context menu state ----------------------------------------
+  const [hoveredCable, setHoveredCable] = useState<string | null>(null);
+
+  const handleHover = useCallback((id: string | null) => setHoveredCable(id), []);
+
+  const handleRemove = useCallback((id: string) => {
+    void removeRouting(id);
+  }, []);
+
+  const handleMenu = useCallback((id: string) => {
+    // Context menu is rendered inside GridCables itself
+    setHoveredCable(id);
+  }, []);
+
   return (
     <div class="chain-panel grid-dots h-full min-h-0 min-w-0 overflow-auto bg-bg" onClick={clearOnBackground}>
       <div
@@ -537,6 +535,35 @@ export function GridCanvas() {
         onClick={clearOnBackground}
       >
         <Wiring channels={channels} />
+        <GridCables
+          routings={s.routings ?? []}
+          channels={channels}
+          blocks={Object.fromEntries(
+            channels.flatMap((ch) => ch.blocks.map((b) => [b.id, b] as const))
+          )}
+          hoveredId={hoveredCable}
+          onHover={handleHover}
+          onRemove={handleRemove}
+          onMenu={handleMenu}
+          isDragging={!!touchMove}
+          dragSource={touchMove ? { channel: touchMove.channel, block: touchMove.block } : null}
+          dragPreview={
+            touchMove
+              ? (() => {
+                  const b = channels.flatMap((c) => c.blocks).find((x) => x.id === touchMove.block);
+                  if (!b) return null;
+                  const a = touchMove;
+                  return {
+                    x1: colX(b.col) + BLOCK_W / 2 + HANDLE_DX,
+                    y1: rowY(0),
+                    x2: a.x,
+                    y2: a.y,
+                  };
+                })()
+              : null
+          }
+          validTargetIds={[]}
+        />
         {channels.map((ch, row) => (
           <ChannelHeader key={ch.id} channel={ch} row={row} />
         ))}
