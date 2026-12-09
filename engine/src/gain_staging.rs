@@ -211,12 +211,19 @@ pub fn finish_in(store: &mut Store, only_if: Option<f64>) -> Option<MeasureResul
     } else {
         m.samples.iter().map(|(_, db)| db).sum::<f64>() / m.samples.len() as f64
     };
+    // No signal at all (silence floor) means nothing was played: recommend
+    // nothing rather than the full 60 dB the clamp would give.
+    let recommended = if m.peak_dbfs <= SILENCE_DB {
+        0.0
+    } else {
+        recommend_gain_db(m.peak_dbfs as f32, m.target_level_dbfs) as f64
+    };
     let res = MeasureResult {
         channel: m.channel,
         target_level_dbfs: m.target_level_dbfs,
         avg_dbfs: avg,
         peak_dbfs: m.peak_dbfs,
-        recommended_gain_db: recommend_gain_db(m.peak_dbfs as f32, m.target_level_dbfs) as f64,
+        recommended_gain_db: recommended,
     };
     store.last_measure = Some(res.clone());
     Some(res)
@@ -349,6 +356,19 @@ mod tests {
         assert!((r.avg_dbfs - -25.0).abs() < 1e-9);
         assert!(s.measure_state.is_none());
         assert_eq!(s.last_measure, Some(r));
+    }
+
+    #[test]
+    fn no_signal_recommends_zero() {
+        let mut s = empty_store();
+        s.measure_state = Some(MeasureState {
+            channel: "ch1".into(),
+            target_level_dbfs: -12.0,
+            started_at: 1.0,
+            samples: vec![(0.0, SILENCE_DB)],
+            peak_dbfs: SILENCE_DB,
+        });
+        assert_eq!(finish_in(&mut s, None).unwrap().recommended_gain_db, 0.0);
     }
 
     #[test]

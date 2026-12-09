@@ -3453,6 +3453,7 @@ pub struct MeasureState {
 
 /// A saved gain staging profile.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GainProfile {
     pub id: uuid::Uuid,
     pub name: String,
