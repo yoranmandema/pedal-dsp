@@ -202,6 +202,17 @@ be changed from the client.
 | `deletePreset` | `{name}` | delete a preset | full state |
 | `renamePreset` | `{from, to}` | rename a preset | full state |
 | `setMute` | `{channel, muted}` | mute/unmute a channel | full state |
+| `startMeasure` | `{channel, instrument?, targetLevelDbfs?}` | start a 5 s input-level measurement; emits `gainStagingLevel` at 20 Hz; ends itself after 5 s and emits `gainStagingComplete` | `{channel, targetLevelDbfs, windowSeconds}` |
+| `stopMeasure` | — | end the measurement early; emits `gainStagingComplete` | `{channel, targetLevelDbfs, avgDbfs, peakDbfs, recommendedGainDb}` |
+| `saveProfile` | `{name, notes?, instrument?}` | save a profile from the last completed measurement | the new profile `{id, name, notes, instrument, targetLevelDbfs, calibratedGainDb, avgPeakDb, maxPeakDb, recommendedGainDb, ...}` |
+| `loadProfile` | `{profileId, channel}` | set `instrument`, `target_level_dbfs`, `calibrated_gain_db` on the channel's `input.gain_staging` block | full state |
+| `deleteProfile` | `{profileId}` | delete a profile | `{deleted}` |
+| `listProfiles` | — | — | `{"profiles": [...]}` |
+
+Gain staging profiles are held in memory: they are lost when the engine restarts.
+`recommendedGainDb` = `clamp(target − peak, 0, 60)` when the measured peak is
+below the target, else `0`. The peak is the highest per-tick input peak in the
+window; `avgDbfs` is the mean of those per-tick peaks.
 
 Errors return `{ "ok": false, "error": "..." }`. A failed mutation never
 changes state, so the client can keep its current snapshot.
@@ -221,6 +232,18 @@ changes state, so the client can keep its current snapshot.
   no multiband block is in the rig.
 
 20 Hz is enough for a meter; it is not a control path.
+
+## Gain staging events
+
+```jsonc
+{ "type": "event", "event": "gainStagingLevel",
+  "payload": { "channel": "ch1", "levelDbfs": -24.5, "peakDbfs": -18.2 } }
+{ "type": "event", "event": "gainStagingComplete",
+  "payload": { "channel": "ch1", "targetLevelDbfs": -12, "avgDbfs": -24.1,
+               "peakDbfs": -18.2, "recommendedGainDb": 6.2 } }
+```
+
+Levels are dBFS, floored at −120. Sent to every client while a measurement runs.
 
 ## Tuner
 

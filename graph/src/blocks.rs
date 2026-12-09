@@ -3426,6 +3426,31 @@ impl InstrumentType {
 /// Profile choices for the UI profile selector.
 const GAIN_STAGING_PROFILE_LABELS: [&str; 2] = ["(none)", "Custom"];
 
+/// Gain (dB) that brings a measured peak up to `target_dbfs`, clamped to the
+/// block's 0..60 dB range. Never negative: a hot signal gets 0, not a cut.
+pub fn recommend_gain_db(peak_dbfs: f32, target_dbfs: f32) -> f32 {
+    if peak_dbfs < target_dbfs {
+        (target_dbfs - peak_dbfs).clamp(0.0, 60.0)
+    } else {
+        0.0
+    }
+}
+
+/// A running level measurement on one channel (engine-side state).
+#[derive(Clone, Debug)]
+pub struct MeasureState {
+    /// Channel id the measurement was started for (e.g. `"ch1"`).
+    pub channel: String,
+    /// Target level the recommendation is computed against, dBFS.
+    pub target_level_dbfs: f32,
+    /// Window start, seconds since the engine's monotonic epoch.
+    pub started_at: f64,
+    /// (time since start in seconds, level in dBFS) per sampling tick.
+    pub samples: Vec<(f64, f64)>,
+    /// Highest instantaneous level seen, dBFS.
+    pub peak_dbfs: f64,
+}
+
 /// A saved gain staging profile.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct GainProfile {
@@ -3516,7 +3541,7 @@ impl Block for GainStaging {
                     id: "target_level_dbfs",
                     name: "Target Level (dBFS)",
                     unit: Unit::Decibels,
-                    min: -48.0,
+                    min: -60.0,
                     max: 0.0,
                     default: -18.0,
                     curve: Curve::AmpGain,
@@ -3525,8 +3550,8 @@ impl Block for GainStaging {
                     id: "calibrated_gain_db",
                     name: "Calibrated Gain (dB)",
                     unit: Unit::Decibels,
-                    min: -24.0,
-                    max: 24.0,
+                    min: 0.0,
+                    max: 60.0,
                     default: 0.0,
                     curve: Curve::AmpGain,
                 },
@@ -3688,17 +3713,12 @@ mod tests {
 
     #[test]
     fn test_gain_recommendation() {
-        fn recommend_gain(peak_db: f32, target_db: f32) -> f32 {
-            if peak_db > target_db {
-                (peak_db - target_db).clamp(0.0, 60.0)
-            } else {
-                0.0
-            }
-        }
-
-        assert!((recommend_gain(-10.0, -12.0) - 2.0).abs() < 1e-6);
-        assert!((recommend_gain(-15.0, -15.0) - 0.0).abs() < 1e-6);
-        assert!((recommend_gain(-20.0, -15.0) - 0.0).abs() < 1e-6);
+        // Boost-only: quiet signals get the difference to target, hot ones 0.
+        assert!((recommend_gain_db(-15.0, -12.0) - 3.0).abs() < 1e-6);
+        assert!((recommend_gain_db(-30.0, -12.0) - 18.0).abs() < 1e-6);
+        assert!((recommend_gain_db(-10.0, -12.0) - 0.0).abs() < 1e-6);
+        assert!((recommend_gain_db(-12.0, -12.0) - 0.0).abs() < 1e-6);
+        assert!((recommend_gain_db(-80.0, -12.0) - 60.0).abs() < 1e-6);
     }
 
     #[test]

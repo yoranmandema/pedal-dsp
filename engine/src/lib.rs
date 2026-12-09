@@ -13,6 +13,7 @@
 //! WebSocket, and keeps both in sync.
 
 pub mod audio;
+pub mod gain_staging;
 pub mod channels;
 pub mod headless;
 pub mod host;

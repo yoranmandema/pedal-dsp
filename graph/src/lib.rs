@@ -21,7 +21,7 @@ pub use doc::{Doc, DocError, EdgeDoc, NodeDoc, Routing, RoutingEndpoint};
 pub use executor::{CompileError, Executor, MAX_PORTS};
 pub use graph::{Edge, Graph, GraphError, NodeId};
 pub use models::{IndexResolver, ModelIndex, ModelRecord, ModelResolver, PathResolver};
-pub use blocks::{GainProfile, GainStaging, InstrumentType, MeasureState};
+pub use blocks::{recommend_gain_db, GainProfile, GainStaging, InstrumentType, MeasureState};
 pub use registry::Registry;
 pub use types::{
     BlockError, BlockSpec, Category, Curve, ParamId, ParamSpec, PortKind, PortSpec, Unit,
