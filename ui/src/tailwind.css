@@ -231,6 +231,14 @@
   }
 }
 
+/* Hovered wire thickens to 3 px — applied via className, not inline. */
+.wire {
+  stroke-width: 2px;
+}
+.wire-hovered {
+  stroke-width: 3px;
+}
+
 /* The lit amber key: active slot, selected segment, primary button. */
 @utility amber-key {
   background-image: linear-gradient(#f0b453, #d18f22);
