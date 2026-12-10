@@ -6,20 +6,38 @@
 
 use std::path::PathBuf;
 
-use dsp_graph::Doc;
+use dsp_graph::{GainProfile, MeasureState, Doc};
 
-/// A directory of preset JSON files.
+use crate::gain_staging::MeasureResult;
+
+/// A directory of preset JSON files, plus the gain-staging state.
+///
+/// The gain-staging fields are in-memory only: profiles do not survive an
+/// engine restart yet (see `docs/design/gain-staging.md`).
 pub struct Store {
     pub dir: PathBuf,
     /// (file name, doc) of every loadable preset.
     pub presets: Vec<(String, Doc)>,
     pub error: Option<String>,
+    /// Saved gain staging profiles, oldest first.
+    pub gain_profiles: Vec<GainProfile>,
+    /// The measurement in progress, if any.
+    pub measure_state: Option<MeasureState>,
+    /// The last completed measurement; the source for `saveProfile`.
+    pub last_measure: Option<MeasureResult>,
 }
 
 impl Store {
     pub fn discover() -> Self {
         let dir = preset_dir();
-        let mut s = Self { dir, presets: Vec::new(), error: None };
+        let mut s = Self {
+            dir,
+            presets: Vec::new(),
+            error: None,
+            gain_profiles: Vec::new(),
+            measure_state: None,
+            last_measure: None,
+        };
         s.reload();
         s
     }

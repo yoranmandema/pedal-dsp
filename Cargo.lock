@@ -881,6 +881,7 @@ dependencies = [
  "pedal-dsp",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -2900,6 +2901,7 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-tungstenite",
+ "uuid",
 ]
 
 [[package]]
