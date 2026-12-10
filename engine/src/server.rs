@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 use dsp_graph::{Doc, EdgeDoc, Executor, Graph, NodeDoc, Registry, RoutingEndpoint};
 
 use crate::audio::{read_f32, Cmd, Handle};
+use crate::gain_staging;
 use crate::channels::{master_id, Rig, OUT_MASTER_ID, IN};
 use crate::host::{DEFAULT_IO_BUFFER_FRAMES, IOBUFFER_FALLBACK, one_way_latency_ms, round_trip_latency_ms};
 use crate::models::Models;
@@ -138,7 +139,7 @@ fn registry_json(reg: &Registry) -> Value {
     Value::Object(out.into_iter().collect())
 }
 
-fn snapshot(sh: &Shared) -> Value {
+pub(crate) fn snapshot(sh: &Shared) -> Value {
     let rig = sh.rig.lock().unwrap();
     let channels: Vec<Value> = rig
         .channels
@@ -215,7 +216,7 @@ fn send_state(sh: &Shared, skip: Option<&mpsc::UnboundedSender<String>>) {
     broadcast(sh, state_event(sh), skip);
 }
 
-fn broadcast(sh: &Shared, text: String, skip: Option<&mpsc::UnboundedSender<String>>) {
+pub(crate) fn broadcast(sh: &Shared, text: String, skip: Option<&mpsc::UnboundedSender<String>>) {
     let mut clients = sh.clients.lock().unwrap();
     clients.retain(|c| {
         if skip.map(|s| s.same_channel(c)).unwrap_or(false) {
@@ -342,7 +343,7 @@ fn compile(sh: &Shared) -> Result<Executor, String> {
         .map_err(|e| e.to_string())
 }
 
-fn set_param(sh: &Shared, channel: &str, block: &str, param: &str, value: f32) -> Result<(), String> {
+pub(crate) fn set_param(sh: &Shared, channel: &str, block: &str, param: &str, value: f32) -> Result<(), String> {
     let (nidx, pidx) = {
         let rig = sh.rig.lock().unwrap();
         let ch = rig.channel(channel).ok_or_else(|| format!("no such channel: {channel}"))?;
@@ -842,7 +843,10 @@ async fn handle_client(ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStr
                                 Err(e) => Err(format!("download task failed: {e}")),
                             }
                         } else {
-                            apply(&sh, &cmd, &args)
+                            match gain_staging::dispatch(&sh, &cmd, &args) {
+                                Some(r) => r,
+                                None => apply(&sh, &cmd, &args),
+                            }
                         };
                         match result {
                             Ok(payload) => {
