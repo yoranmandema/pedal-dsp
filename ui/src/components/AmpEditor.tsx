@@ -59,9 +59,9 @@ export function AmpEditor({
             value={val}
             min={param.min}
             max={param.max}
+            defaultValue={param.default}
+            unit={param.unit ? ` ${param.unit}` : ""}
             onChange={onParamChange}
-            step={1}
-            format={(v: number) => v.toFixed(0)}
           />
         );
       }}

@@ -130,6 +130,28 @@
   background: linear-gradient(to bottom, var(--color-amber-hi), var(--color-amber-lo));
 }
 
+/* Drop-down for a choice with more than five options. */
+.segmented-widget .select {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-well);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.segmented-widget .select:hover {
+  border-color: var(--color-muted);
+}
+
+.segmented-widget .select:focus-visible {
+  outline: 1px solid var(--color-amber);
+  outline-offset: 1px;
+}
+
 /* --- block identity bar --- */
 .strip-identity {
   display: flex;
