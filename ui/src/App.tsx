@@ -42,9 +42,9 @@ export function App() {
   }
 
   return (
-    <div class="app grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
+    <div class="app grid h-full grid-rows-[auto_minmax(0,1fr)_auto] desk:grid-rows-[var(--ui-header-h)_minmax(0,1fr)_var(--ui-footer-h)]">
       <TopBar />
-      <div class="main grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] tab:grid-cols-[240px_minmax(0,1fr)] tab:grid-rows-1">
+      <div class="main grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] tab:grid-cols-[var(--ui-tray-w)_minmax(0,1fr)] tab:grid-rows-1">
         <Rack />
         <GridCanvas />
       </div>

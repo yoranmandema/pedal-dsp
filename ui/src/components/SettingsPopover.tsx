@@ -58,16 +58,16 @@ export function SettingsPopover({ open, onClose }: SettingsPopoverProps) {
       )}
       <div
         ref={ref}
-        class={`settings-popover ${open ? "open" : ""} fixed top-[52px] right-4 z-[1000] w-[260px] rounded-lg border border-line-soft bg-[#1a1b21] p-3 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`}
+        class={`settings-popover ${open ? "open" : ""} fixed top-[calc(var(--ui-header-h)-4px)] right-4 z-[1000] w-[260px] rounded-lg border border-line-soft bg-[#1a1b21] p-3 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`}
       >
         {/* Header */}
         <div class="mb-2 flex items-center justify-between">
-          <span class="text-[11px] font-semibold tracking-[0.6px] text-muted uppercase">
+          <span class="text-[11px] font-semibold tracking-[0.6px] text-muted-foreground uppercase">
             Settings
           </span>
           {/* Close button */}
           <button
-            class="flex size-5 items-center justify-center rounded text-muted hover:text-text"
+            class="flex size-5 items-center justify-center rounded text-muted-foreground hover:text-text"
             onClick={onClose}
             title="Close settings"
             aria-label="Close settings"
@@ -79,30 +79,30 @@ export function SettingsPopover({ open, onClose }: SettingsPopoverProps) {
         {/* Latency readout */}
         <div class="mb-2 rounded border border-line-soft p-2">
           <div class="mb-1 flex items-center gap-1.5">
-            <span class="text-[9px] font-bold tracking-[0.5px] text-muted">
+            <span class="text-[9px] font-bold tracking-[0.5px] text-muted-foreground">
               Latency
             </span>
           </div>
           <div class="flex items-center gap-2 text-[10px] font-mono tabular-nums">
             <div class="flex items-center gap-1">
-              <span class="text-[9px] text-muted">IN</span>
+              <span class="text-[9px] text-muted-foreground">IN</span>
               <span class="text-amber">
                 {Number.isFinite(s.oneWayLatencyMs)
                   ? s.oneWayLatencyMs.toFixed(2)
                   : "—"}
               </span>
-              <span class="text-muted">ms</span>
+              <span class="text-muted-foreground">ms</span>
             </div>
-            <span class="text-muted">/</span>
+            <span class="text-muted-foreground">/</span>
             {/* No distinct outbound latency — engine only provides one-way and round-trip. */}
             <div class="flex items-center gap-1">
-              <span class="text-[9px] text-muted">TOT</span>
+              <span class="text-[9px] text-muted-foreground">TOT</span>
               <span class="text-amber">
                 {Number.isFinite(s.roundTripLatencyMs)
                   ? s.roundTripLatencyMs.toFixed(2)
                   : "—"}
               </span>
-              <span class="text-muted">ms</span>
+              <span class="text-muted-foreground">ms</span>
             </div>
           </div>
         </div>
@@ -110,7 +110,7 @@ export function SettingsPopover({ open, onClose }: SettingsPopoverProps) {
         {/* Buffer size */}
         <div class="mb-2 rounded border border-line-soft p-2">
           <div class="mb-1 flex items-center justify-between">
-            <span class="text-[9px] font-bold tracking-[0.5px] text-muted uppercase">
+            <span class="text-[9px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
               Buffer size
             </span>
             <span class="text-[10px] text-amber tabular-nums">
@@ -133,7 +133,7 @@ export function SettingsPopover({ open, onClose }: SettingsPopoverProps) {
 
         {/* Models browser link */}
         <button
-          class="models-btn flex w-full items-center justify-center gap-1.5 rounded border border-line px-2.5 py-1.5 text-[10px] font-semibold tracking-[0.6px] uppercase text-muted hover:border-line-hi hover:text-text"
+          class="models-btn flex w-full items-center justify-center gap-1.5 rounded border border-line px-2.5 py-1.5 text-[10px] font-semibold tracking-[0.6px] uppercase text-muted-foreground hover:border-line-hi hover:text-text"
           onClick={() => {
             onClose();
             openModels();

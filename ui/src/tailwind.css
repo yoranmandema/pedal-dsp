@@ -168,11 +168,25 @@
     --ui-ctrl-row: calc(7 * var(--ui-ctrl-max) + 6 * var(--spacing) * 6);
     --ui-bar: 128px;
     --ui-topbar-h: 58px;
+    /* App frame (docs/design/ui-grid-port.md §5). Below `desk` the header is
+       the 56 px row and the tray/footer are content-sized. */
+    --ui-header-h: 56px;
+    --ui-tray-w: 240px;
+    --ui-footer-h: auto;
     --ui-id-w: clamp(144px, 16vw, 200px);
     --ui-knob: clamp(54px, 4.2vw, 62px);
     --amber: var(--color-amber);
     --space-2: calc(var(--spacing) * 2);
     --space-6: calc(var(--spacing) * 6);
+  }
+
+  /* Desk frame: header 80 / main (tray 208 + canvas) / footer 160. */
+  @media (width >= 840px) {
+    :root {
+      --ui-header-h: 80px;
+      --ui-tray-w: 208px;
+      --ui-footer-h: 160px;
+    }
   }
 
   html,
@@ -472,4 +486,12 @@ html {
   background: var(--color-amber);
   border: 3px solid var(--color-bg);
   cursor: pointer;
+}
+
+/* Desk frame: the footer (editor strip) is exactly --ui-footer-h tall.
+   Unlayered and two classes deep so it wins over EditorStrip.css. */
+@media (width >= 840px) {
+  .app > .editor-strip {
+    height: var(--ui-footer-h);
+  }
 }
