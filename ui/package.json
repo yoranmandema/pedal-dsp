@@ -19,6 +19,8 @@
     "preact": "^10.27.0"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@fontsource/ibm-plex-sans": "^5.2.0",
     "@preact/preset-vite": "^2.10.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.0.0",

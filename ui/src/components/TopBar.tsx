@@ -8,6 +8,9 @@ import {
   setSource,
   setInputGain,
   setMasterOutVolume,
+  setConfig,
+  bufferSizeOptions,
+  openModels,
   tunerOpen,
   footswitch,
   footswitchOpen,
@@ -18,6 +21,12 @@ import { SettingsPopover } from "./SettingsPopover";
 
 const SLOTS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
+const SOURCE_LABEL: Record<string, string> = {
+  riff: "Riff",
+  live: "Live",
+  silence: "Silence",
+};
+
 /** Peak meter: fast attack, slow release, drawn as a vertical bar.
  *  Uses `.bar-fill` (scoped to `.topbar-meter`) to avoid the global
  *  `.meter-fill` class that leaked 1440×210px beyond its track. */
@@ -25,14 +34,11 @@ function Meter({ label, value }: { label: string; value: number }) {
   const pct = Math.min(100, value * 100);
   const hot = pct > 70;
   return (
-    <div class="flex flex-col items-center gap-1 topbar-meter">
-      <div class="meter-track w-[8px] h-[22px] rounded-sm overflow-hidden flex items-end bg-[#121318]">
-        <div
-          class={`bar-fill w-full transition-[height] duration-60 ease-linear ${hot ? "bg-amber" : "bg-ok"}`}
-          style={{ height: `${pct}%` }}
-        />
+    <div class="topbar-meter" title={`${label} level`}>
+      <div class="meter-track">
+        <div class={`bar-fill ${hot ? "bg-amber" : "bg-ok"}`} style={{ height: `${pct}%` }} />
       </div>
-      <div class="meter-label text-[9px] tracking-[0.6px] text-muted">{label}</div>
+      <div class="meter-label">{label}</div>
     </div>
   );
 }
@@ -57,8 +63,24 @@ function GearIcon({ size = 14 }: { size?: number }) {
   );
 }
 
+/**
+ * Header (docs/design/ui-grid-port.md §5). Left to right:
+ * Input knob · divider · preset navigator · slot chips · spacer · TUNER ·
+ * extras (source, IN/OUT, buffer, Models, FS) · DSP / LAT · divider · Master.
+ * 80 px tall on desk (≥ 840 px); below that the previous 56 px row.
+ */
 export function TopBar() {
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Detect narrow width to collapse preset slots into the nav label.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const check = () => setNarrow(window.innerWidth < 1440);
+    check();
+    window.addEventListener("resize", check, { passive: true });
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
   const s = state.value;
   if (!s) return null;
   const idx = s.presets.indexOf(s.preset);
@@ -68,17 +90,12 @@ export function TopBar() {
     if (next >= 0 && next < s.presets.length) void loadPreset(s.presets[next]);
   };
 
-  // Detect narrow width to collapse preset slots.
-  const [narrow, setNarrow] = useState(false);
-  const checkNarrow = () => setNarrow(window.innerWidth < 1180);
-  useEffect(() => {
-    checkNarrow();
-    window.addEventListener("resize", checkNarrow, { passive: true });
-    return () => window.removeEventListener("resize", checkNarrow);
-  }, []);
+  const cpu = meters.value.cpu;
+  const lat = s.oneWayLatencyMs;
+  const fs = footswitch.value;
 
   return (
-    <header class="topbar portrait:flex-nowrap! portrait:overflow-x-auto portrait:overflow-y-hidden portrait:[scrollbar-width:none] flex min-h-[56px] items-center gap-4.5 px-4 min-w-0 bg-linear-to-b from-[#1e2027] to-[#16171c] border-b border-line">
+    <header class="topbar">
       {/* The input trim knob: first child of the top bar, top left. */}
       <HeaderKnob
         label="Input"
@@ -89,36 +106,24 @@ export function TopBar() {
         onChange={(v) => void setInputGain(v)}
       />
 
-      {/* Preset nav group */}
-      <div class="flex items-center gap-2 min-w-[140px] flex-shrink-0">
-        <button
-          class="nav size-[var(--ui-touch)] rounded-key border border-line bg-raised-2 leading-none text-muted hover:border-line-hi hover:text-text"
-          onClick={() => step(-1)}
-          title="Previous preset"
-          aria-label="Previous preset"
-        >
+      <span class="tb-divider" aria-hidden="true" />
+
+      {/* Preset navigator */}
+      <div class="preset">
+        <button class="nav" onClick={() => step(-1)} title="Previous preset" aria-label="Previous preset">
           ‹
         </button>
-        <div class="preset-name flex flex-col min-w-0">
-          <span class="text-lg font-semibold truncate">{s.preset || "Untitled"}</span>
-          <small class="text-[10px] font-normal text-muted capitalize">{s.source}</small>
+        <div class="preset-name">
+          <span class="preset-title">{s.preset || "Untitled"}</span>
+          <small class="preset-source">{SOURCE_LABEL[s.source] ?? s.source}</small>
         </div>
-        <button
-          class="nav size-[var(--ui-touch)] rounded-key border border-line bg-raised-2 leading-none text-muted hover:border-line-hi hover:text-text"
-          onClick={() => step(1)}
-          title="Next preset"
-          aria-label="Next preset"
-        >
+        <button class="nav" onClick={() => step(1)} title="Next preset" aria-label="Next preset">
           ›
         </button>
-        {/* Narrow mode: show active slot letter in the nav label */}
-        {narrow && (
-          <span class="preset-nav-label text-lg font-semibold text-amber ml-1">
-            {SLOTS[idx] ?? ""}
-          </span>
-        )}
+        {/* Narrow mode: show active slot letter beside the navigator */}
+        {narrow && <span class="preset-nav-label">{SLOTS[idx] ?? ""}</span>}
         <button
-          class="nav presets-open size-[var(--ui-touch)] rounded-key border border-line bg-raised-2 leading-none text-muted hover:border-line-hi hover:text-text"
+          class="nav presets-open"
           onClick={() => (presetsOpen.value = true)}
           title="Browse, save, rename, and delete presets"
           aria-label="Open preset browser"
@@ -127,77 +132,103 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Preset slots — hidden below 900 px */}
-      <div class="slots-row flex gap-1 flex-shrink-0">
+      {/* Preset slots — hidden below 1440 px */}
+      <div class="slots-row">
         {SLOTS.map((slot, i) => (
-          <div
+          <button
             key={slot}
-            role="button"
-            tabIndex={0}
-            class={`slot size-[var(--ui-touch)] rounded-key bg-[#22242b] border border-line-soft text-muted text-[11px] font-semibold grid place-items-center ${idx === i ? "on bg-linear-to-b from-amber-hi to-amber-lo border-amber-edge text-amber-ink shadow-glow" : ""}`}
+            class={`slot ${idx === i ? "on" : ""}`}
             title={s.presets[i] ?? "empty"}
+            aria-label={`Preset slot ${slot}${s.presets[i] ? `: ${s.presets[i]}` : " (empty)"}`}
+            aria-pressed={idx === i}
+            disabled={!s.presets[i]}
             onClick={() => s.presets[i] && void loadPreset(s.presets[i])}
           >
             {slot}
-          </div>
+          </button>
         ))}
       </div>
 
-      {/* Right group — grows from auto and contains everything else */}
-      <div class="topbar-right flex items-center gap-3 ml-auto flex-shrink-0">
-        <div class="source-toggle flex border border-line rounded-md overflow-hidden">
-          {(["riff", "live", "silence"] as const).map((src) => (
-            <button
-              key={src}
-              class={`chip min-h-[var(--ui-touch)] px-2.5 text-[11px] font-semibold tracking-[0.6px] uppercase bg-[#1a1b21] text-muted border-r border-line-soft last:border-r-0 ${s.source === src ? "on bg-[#2f323b] text-text inset-shadow-[0_-2px_0_var(--color-amber)]" : ""}`}
-              onClick={() => void setSource(src)}
-            >
-              {src}
-            </button>
-          ))}
-        </div>
-
-        <Meter label="IN" value={meters.value.in} />
-        <Meter label="OUT" value={meters.value.out} />
-
-        <div class="cpu-display grid place-items-center gap-1" title="DSP load">
-          <span class="cpu-value text-[11px] tabular-nums text-text">
-            {meters.value.cpu.toFixed(0)}%
-          </span>
-          <span class="cpu-label text-[9px] tracking-[0.6px] text-muted">DSP</span>
-        </div>
-
+      {/* Right group: TUNER · extras · DSP/LAT · divider · Master */}
+      <div class="topbar-right">
         <button
-          class="tuner-btn min-h-[var(--ui-touch)] px-2.5 flex items-center gap-1.5 rounded-md border text-[11px] font-semibold tracking-[0.6px] uppercase"
+          class="tuner-btn tb-btn"
           onClick={() => (tunerOpen.value = true)}
           title="Tuner (T)"
           aria-label="Open the tuner"
           aria-expanded={tunerOpen.value}
         >
-          <TunerIcon size={11} />
-          <span>Tuner</span>
+          <TunerIcon size={12} />
+          <span class="tb-btn-text">Tuner</span>
         </button>
 
-        <button
-          class="fs-pill min-h-[var(--ui-touch)] w-[64px] px-2 flex items-center justify-center rounded-md border border-line bg-[#1a1b21] text-[10px] font-semibold tracking-[0.6px] text-amber tabular-nums hover:border-line-hi"
-          onClick={() => (footswitchOpen.value = true)}
-          title="Footswitches and expression pedal"
-          aria-label="Open the footswitch panel"
-        >
-          FS: {footswitch.value.up ? "U" : footswitch.value.down ? "D" : footswitch.value.expression >= 0.95 ? "E" : "—"}
-        </button>
+        <div class="tb-extras">
+          <div class="source-toggle" role="group" aria-label="Audio source">
+            {(["riff", "live", "silence"] as const).map((src) => (
+              <button
+                key={src}
+                class={`chip ${s.source === src ? "on" : ""}`}
+                aria-pressed={s.source === src}
+                onClick={() => void setSource(src)}
+                title={`Source: ${SOURCE_LABEL[src]}`}
+              >
+                {src === "silence" ? "Sil" : src}
+              </button>
+            ))}
+          </div>
 
-        {/* The master output knob: before Settings so it stays near the right edge. */}
-        <HeaderKnob
-          label="Master"
-          value={s.masterOutVolume ?? 0}
-          min={-60}
-          max={12}
-          defaultValue={0}
-          onChange={(v) => void setMasterOutVolume(v)}
-        />
+          <div class="tb-meters">
+            <Meter label="IN" value={meters.value.in} />
+            <Meter label="OUT" value={meters.value.out} />
+          </div>
 
-        {/* Settings gear button */}
+          <label class="tb-buffer tb-wide" title="Change I/O buffer size">
+            <span class="tb-label">BUF</span>
+            <select
+              class="buffer-select"
+              value={s.bufferFrames}
+              aria-label="Buffer size (frames)"
+              onChange={(e) => void setConfig(Number((e.target as HTMLSelectElement).value))}
+            >
+              {bufferSizeOptions.value.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            class="tb-btn tb-models tb-wide"
+            onClick={() => openModels()}
+            title="Browse, filter, inspect and download models"
+            aria-label="Open the model browser"
+          >
+            Models
+          </button>
+
+          <button
+            class="fs-pill tb-btn"
+            onClick={() => (footswitchOpen.value = true)}
+            title="Footswitches and expression pedal"
+            aria-label="Open the footswitch panel"
+          >
+            FS {fs.up ? "U" : fs.down ? "D" : fs.expression >= 0.95 ? "E" : "—"}
+          </button>
+        </div>
+
+        <div class="tb-readouts">
+          <span class="cpu-display tb-readout" title="DSP load">
+            <span class="tb-label">DSP</span>
+            <span class="cpu-value">{cpu.toFixed(0)}%</span>
+          </span>
+          <span class="lat-display tb-readout" title="One-way latency">
+            <span class="tb-label">LAT</span>
+            <span class="lat-value">{Number.isFinite(lat) ? lat.toFixed(2) : "—"} ms</span>
+          </span>
+        </div>
+
+        {/* Settings gear: only where buffer size / Models are folded away. */}
         <button
           class="settings-gear"
           onClick={() => setSettingsOpen((o) => !o)}
@@ -207,6 +238,18 @@ export function TopBar() {
         >
           <GearIcon size={14} />
         </button>
+
+        <span class="tb-divider" aria-hidden="true" />
+
+        {/* The master output knob: last child, top right. */}
+        <HeaderKnob
+          label="Master"
+          value={s.masterOutVolume ?? 0}
+          min={-60}
+          max={12}
+          defaultValue={0}
+          onChange={(v) => void setMasterOutVolume(v)}
+        />
       </div>
 
       {/* Settings popover — positioned from top-right via CSS */}

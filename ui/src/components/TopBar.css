@@ -1,20 +1,31 @@
 /* ================================================================
-   TopBar — single 56 px row, meter fills, and Settings popover
+   TopBar — header per docs/design/ui-grid-port.md §5.
+
+   Tiers (widths):
+     ≥ 1440 px   everything inline, including the slot chips A–H.
+     1180–1439   slots fold into the letter beside the navigator.
+     840–1179    desk height (80 px); buffer size + Models fold into
+                 the Settings gear.
+     820–839     the old 56 px row, same contents as above.
+     < 1024      Tuner icon-only; DSP/LAT labels and dividers hide.
+     < 900       meter labels hide; preset name and chips tighten.
+     < 820       `.compact` (same query as the `compact:` variant):
+                 knob/meter/readout labels hide, Tuner is icon-only.
    ================================================================ */
 
-/* ---- Top bar container: single 56 px row, never wraps ---- */
-
 .topbar {
+  --tb-h: var(--ui-header-h, 56px);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  min-height: 56px;
-  max-height: 56px;
+  height: var(--tb-h);
+  min-height: var(--tb-h);
+  max-height: var(--tb-h);
   min-width: 0;
   padding: 0 12px;
-  background: linear-gradient(to bottom, #1e2027, #16171c);
-  border-bottom: 1px solid var(--color-line, #2a2c35);
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none; /* Firefox */
@@ -24,121 +35,189 @@
   display: none;
 }
 
-/* ---- Meter fills ---- */
-
-/* Scoped bar-fill for the TopBar peak meters.
-   This deliberately does NOT use `.meter-fill` — that class is global and
-   leaks beyond its track (1440×210 px overflow), which was the original bug. */
-
-.topbar-meter .bar-fill {
-  width: 100%;
-  height: 0%;
-  transition: height 60ms linear;
-  max-height: 100%;
-}
-
-.topbar-meter .bar-fill.bg-ok {
-  background-color: var(--color-ok, #4ade80);
-}
-
-.topbar-meter .bar-fill.bg-amber {
-  background-color: var(--color-amber, #f59e0b);
-}
-
-/* ---- Meter track (8 px track) ---- */
-
-.topbar-meter .meter-track {
-  width: 8px;
-  height: 22px;
-  border-radius: 2px;
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-}
-
-/* ---- Preset slots below 900px ---- */
-
-/* Below 900px: hide individual slot boxes, show them as text on the nav button */
-@media (max-width: 1179px) {
-  .slots-row {
-    display: none;
+@media (width >= 840px) {
+  .topbar {
+    gap: 12px;
+    padding: 0 20px;
   }
 }
 
-/* ---- Preset nav at narrow widths ---- */
-
-.preset-nav-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-amber, #f59e0b);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
+/* Room to breathe once everything fits (mockup gap is 24 px). */
+@media (width >= 1600px) {
+  .topbar {
+    gap: 24px;
+  }
 }
 
-/* ---- CPU/DSP display ---- */
 
-.cpu-display {
-  display: grid;
-  place-items: center;
-  gap: 1px;
+/* ---- Shared: focus ring, buttons, labels ---- */
+
+.topbar button:focus-visible,
+.topbar select:focus-visible,
+.topbar [role="slider"]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
-.cpu-display .cpu-value {
+.tb-divider {
+  flex: none;
+  width: 1px;
+  height: 40px;
+  background: var(--color-border);
+}
+
+.tb-label {
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text, #e4e4e7);
+  letter-spacing: 0.04em;
+  color: var(--color-muted-foreground);
 }
 
-.cpu-display .cpu-label {
-  font-size: 9px;
-  letter-spacing: 0.6px;
-  color: var(--color-muted, #71717a);
-}
-
-/* ---- Tuner button ---- */
-
-.tuner-btn {
-  min-height: var(--ui-touch, 36px);
+.tb-btn {
+  flex: none;
+  min-height: var(--ui-touch, 44px);
   padding: 0 10px;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #2a2c35);
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 150ms, border-color 150ms, background-color 150ms;
 }
 
-/* ---- Footswitch pill ---- */
+.tb-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-line-hi);
+  background: var(--color-muted);
+}
 
-.fs-pill {
-  min-height: var(--ui-touch, 36px);
-  width: 64px;
-  padding: 0 8px;
+.tb-btn:active {
+  background: var(--color-panel-2);
+}
+
+/* ---- Preset navigator ---- */
+
+.preset {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #2a2c35);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  color: var(--color-amber, #f59e0b);
-  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  flex: none;
 }
 
-/* ---- Source toggle chips ---- */
+.preset .nav {
+  flex: none;
+  width: var(--ui-touch, 44px);
+  height: var(--ui-touch, 44px);
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 18px;
+  line-height: 1;
+  transition: color 150ms, background-color 150ms;
+}
 
-.source-toggle .chip {
-  padding: 2px 10px;
-  font-size: 11px;
+/* Spec chevron width; below `compact` they go back to 44 px touch squares. */
+@media (width >= 820px) {
+  .preset .nav {
+    width: 28px;
+  }
+}
+
+.preset .nav.presets-open {
+  font-size: 14px;
+}
+
+.preset .nav:hover {
+  color: var(--color-text);
+  background: var(--color-muted);
+}
+
+.preset .nav:active {
+  background: var(--color-panel-2);
+}
+
+.preset-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 128px;
+  line-height: 1.25;
+}
+
+.preset-title {
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-source {
+  font-size: 11px;
+  color: var(--color-muted-foreground);
+}
+
+.preset-nav-label {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary);
+  min-width: 12px;
+  text-align: center;
+}
+
+/* ---- Slot chips A–H ---- */
+
+.slots-row {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.slot {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 0;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  transition: color 150ms, background-color 150ms;
+}
+
+.slot:not(:disabled):hover {
+  color: var(--color-text);
+}
+
+.slot.on {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+.slot:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 1439px) {
+  .slots-row {
+    display: none;
+  }
 }
 
 /* ---- Right group ---- */
@@ -146,33 +225,281 @@
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-left: auto;
   flex-wrap: nowrap;
-  flex-shrink: 0;
+  flex: none;
+}
+
+@media (width >= 840px) {
+  .topbar-right {
+    gap: 12px;
+  }
+}
+
+
+/* Extras the mockup lacks: same mono 11 px style, tighter spacing. */
+.tb-extras {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---- Source toggle ---- */
+
+.source-toggle {
+  display: flex;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.source-toggle .chip {
+  min-height: var(--ui-touch, 44px);
+  padding: 0 6px;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  border-right: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: color 150ms, background-color 150ms;
+}
+
+.source-toggle .chip:last-child {
+  border-right: 0;
+}
+
+.source-toggle .chip:hover {
+  color: var(--color-text);
+  background: var(--color-muted);
+}
+
+.source-toggle .chip.on {
+  color: var(--color-primary);
+  background: color-mix(in oklch, var(--color-primary) 15%, transparent);
+}
+
+.source-toggle .chip:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- Meters ---- */
+
+.tb-meters {
+  display: flex;
+  gap: 6px;
+}
+
+.topbar-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Scoped bar-fill for the TopBar peak meters.
+   This deliberately does NOT use `.meter-fill` — that class is global and
+   leaks beyond its track (1440×210 px overflow), which was the original bug. */
+.topbar-meter .meter-track {
+  width: 8px;
+  height: 22px;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  background: var(--color-inset);
+}
+
+.topbar-meter .bar-fill {
+  width: 100%;
+  height: 0%;
+  max-height: 100%;
+  transition: height 60ms linear;
+}
+
+.topbar-meter .bar-fill.bg-ok {
+  background-color: var(--color-ok);
+}
+
+.topbar-meter .bar-fill.bg-amber {
+  background-color: var(--color-amber);
+}
+
+.topbar-meter .meter-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--color-muted-foreground);
+}
+
+/* ---- Buffer select ---- */
+
+.tb-buffer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.buffer-select {
+  min-height: var(--ui-touch, 44px);
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms;
+}
+
+.buffer-select:hover {
+  border-color: var(--color-line-hi);
+}
+
+/* ---- Footswitch pill ---- */
+
+.fs-pill {
+  width: 56px;
+  padding: 0 8px;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- DSP / LAT readouts ---- */
+
+.tb-readouts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.tb-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cpu-value {
+  color: var(--color-text);
+  min-width: 4ch;
+  text-align: right;
+}
+
+.lat-value {
+  color: var(--color-primary);
+  min-width: 8ch;
+  text-align: right;
 }
 
 /* ---- Gear button (Settings trigger) ---- */
 
 .settings-gear {
-  min-height: var(--ui-touch, 36px);
-  width: var(--ui-touch, 36px);
+  flex: none;
+  min-height: var(--ui-touch, 44px);
+  width: var(--ui-touch, 44px);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #2a2c35);
-  background: #1a1b21;
-  color: var(--color-muted, #71717a);
-  transition: color 150ms, border-color 150ms;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-muted-foreground);
+  transition: color 150ms, border-color 150ms, background-color 150ms;
 }
 
 .settings-gear:hover {
-  color: var(--color-text, #e4e4e7);
-  border-color: var(--color-line-hi, #3a3c45);
+  color: var(--color-text);
+  border-color: var(--color-line-hi);
+  background: var(--color-muted);
 }
 
 .settings-gear svg {
   width: 14px;
   height: 14px;
+}
+
+/* Wide: buffer size and Models are inline, so the gear is redundant. */
+@media (width >= 1180px) {
+  .settings-gear {
+    display: none;
+  }
+}
+
+/* Narrower: they live in the Settings popover instead. */
+@media (max-width: 1179px) {
+  .tb-wide {
+    display: none;
+  }
+
+  .tb-readouts {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+}
+
+/* ---- Tight (< 1024 px): Tuner icon-only, readout labels and dividers go ---- */
+
+@media (width < 1024px) {
+  .tb-divider,
+  .tb-readout .tb-label,
+  .tuner-btn .tb-btn-text {
+    display: none;
+  }
+
+  .tuner-btn {
+    width: var(--ui-touch, 44px);
+    padding: 0;
+  }
+
+  .preset-name {
+    width: 104px;
+  }
+}
+
+/* ---- Narrow (< 900 px): meter labels go, name and chips tighten ---- */
+
+@media (width < 900px) {
+  .topbar-meter .meter-label {
+    display: none;
+  }
+
+  .preset-name {
+    width: 88px;
+  }
+
+  .source-toggle .chip {
+    padding: 0 4px;
+  }
+}
+
+/* ---- Compact (< 820 px, same query as the `compact:` variant) ---- */
+
+@media (width < 820px) {
+  .preset {
+    gap: 0;
+  }
+
+  .fs-pill {
+    width: 48px;
+    padding: 0 4px;
+  }
+
+  .tb-meters {
+    gap: 3px;
+  }
+
+  .tb-readouts {
+    gap: 0;
+  }
 }

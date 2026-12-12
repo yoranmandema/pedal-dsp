@@ -72,20 +72,24 @@
 
   /* Only the project's own palette. */
   --color-*: initial;
-  --color-bg: #101116;
-  --color-panel: #17181d;
-  --color-panel-2: #1d1f26;
-  --color-line: #2a2d36;
+  --color-bg: oklch(15.5% .006 260);
+  --color-panel: oklch(18.5% .006 260);
+  --color-panel-2: oklch(22.5% .007 260);
+  --color-line: oklch(28% .007 260);
   --color-line-soft: #22242c;
   --color-line-hi: #3a3d47;
-  --color-text: #e8eaef;
-  --color-muted: #8b909c;
+  --color-text: oklch(93% .005 260);
+  --color-muted: oklch(26% .007 260);
+  --color-muted-foreground: oklch(62% .01 260);
+  --color-border: oklch(28% .007 260);
   --color-amber: #e8a33d;
   --color-amber-dim: #7a5c25;
   --color-amber-hi: #f0b453;
   --color-amber-lo: #d18f22;
   --color-amber-edge: #f5c877;
   --color-amber-ink: #23180a;
+  --color-primary: oklch(80% .13 80);
+  --color-primary-foreground: oklch(20% .02 80);
   --color-ok: #4a8f5c;
   /* Surfaces, darkest to lightest. */
   --color-inset: #121318;
@@ -103,8 +107,8 @@
   --color-wire: oklch(80% 0.13 80);
   --color-wire-dim: oklch(34% 0.008 260);
 
-  --font-sans: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "IBM Plex Sans", -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Type scale. `base` is the app's body size. */
   --text-*: initial;
@@ -164,11 +168,25 @@
     --ui-ctrl-row: calc(7 * var(--ui-ctrl-max) + 6 * var(--spacing) * 6);
     --ui-bar: 128px;
     --ui-topbar-h: 58px;
+    /* App frame (docs/design/ui-grid-port.md §5). Below `desk` the header is
+       the 56 px row and the tray/footer are content-sized. */
+    --ui-header-h: 56px;
+    --ui-tray-w: 240px;
+    --ui-footer-h: auto;
     --ui-id-w: clamp(144px, 16vw, 200px);
     --ui-knob: clamp(54px, 4.2vw, 62px);
     --amber: var(--color-amber);
     --space-2: calc(var(--spacing) * 2);
     --space-6: calc(var(--spacing) * 6);
+  }
+
+  /* Desk frame: header 80 / main (tray 208 + canvas) / footer 160. */
+  @media (width >= 840px) {
+    :root {
+      --ui-header-h: 80px;
+      --ui-tray-w: 208px;
+      --ui-footer-h: 160px;
+    }
   }
 
   html,
@@ -468,4 +486,12 @@ html {
   background: var(--color-amber);
   border: 3px solid var(--color-bg);
   cursor: pointer;
+}
+
+/* Desk frame: the footer (editor strip) is exactly --ui-footer-h tall.
+   Unlayered and two classes deep so it wins over EditorStrip.css. */
+@media (width >= 840px) {
+  .app > .editor-strip {
+    height: var(--ui-footer-h);
+  }
 }
