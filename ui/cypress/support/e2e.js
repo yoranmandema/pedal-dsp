@@ -49,12 +49,27 @@ Cypress.Commands.add("openPresetBrowser", () => {
   cy.get(".modal").should("be.visible");
 });
 
-/** Click the n-th block (in column order) of a grid row and wait for the editor. */
+/**
+ * Click the n-th block (in column order) of a grid row and wait for the editor.
+ *
+ * Waits for the card to be selected and for a block editor to be on screen:
+ * the bottom `.editor-strip` (or the Looper's own `.looper-editor`, which is
+ * not wrapped in the strip) without the "Select a block" empty note.
+ *
+ * It does not wait for a particular name element: editors name the block in
+ * different places (`.block-name` in BlockEditorFrame, `.strip-name` in the
+ * generic strip, `.editor-name` in the Looper) and the Parametric EQ has none.
+ * Specs check the name themselves, scoped to `.editor-strip` because grid
+ * block cards carry a `.block-name` too.
+ */
 Cypress.Commands.add("selectBlock", (channelIndex, blockIndex) => {
-  cy.get(`.block-card[data-row="${channelIndex}"]`)
-    .eq(blockIndex)
-    .click();
-  cy.get(".editor-name").should("exist");
+  const card = () => cy.get(`.block-card[data-row="${channelIndex}"]`).eq(blockIndex);
+  card().click();
+  card().should("have.class", "selected");
+  cy.get(".editor-strip, .looper-editor").should(($editor) => {
+    expect($editor, "block editor").to.have.length.greaterThan(0);
+    expect($editor.find(".editor-empty"), "empty-editor note").to.have.length(0);
+  });
 });
 
 /**

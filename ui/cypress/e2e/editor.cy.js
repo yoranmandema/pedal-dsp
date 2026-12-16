@@ -1,4 +1,4 @@
-// The block editor: identity header, knobs, choice controls, reset, bypass.
+// The block editor: identity, knobs, choice controls, reset, bypass.
 
 describe("block editor", () => {
   beforeEach(() => {
@@ -7,9 +7,9 @@ describe("block editor", () => {
   });
 
   it("shows the selected block's identity and controls", () => {
-    cy.get(".editor-kind").should("contain", "Selected block");
-    cy.get(".editor-name").should("contain", "Amp");
-    cy.get(".editor-type").should("contain", "amp.basic");
+    // The redesign dropped the "Selected block" label and the type id; the
+    // strip names the block (docs/design/e2e-green.md, decision 1).
+    cy.get(".editor-strip .block-name").should("have.text", "Amp");
     cy.get(".knob-unit").should("have.length", 5);
     cy.get(".segmented").should("have.length", 1);
     cy.get(".knob-unit").eq(0).find(".knob-name").should("have.text", "Gain");
@@ -31,7 +31,7 @@ describe("block editor", () => {
     circles().eq(0).should("have.attr", "stroke-dasharray", "75 100");
     circles().eq(0).should("have.attr", "stroke-width", "4");
     circles().eq(1).invoke("attr", "stroke-dasharray").then((value) => { initialDash = value; });
-    cy.get(".knob-indicator").invoke("attr", "style").then((value) => { initialTransform = value; });
+    cy.get(".editor-strip .knob-indicator").first().invoke("attr", "style").then((value) => { initialTransform = value; });
 
     cy.get(".knob-unit").eq(0).find(".knob")
       .trigger("pointerdown", { pointerId: 1, button: 0, clientY: 300 });
@@ -44,13 +44,14 @@ describe("block editor", () => {
     circles().eq(1).should(($circle) => {
       expect($circle.attr("stroke-dasharray")).not.to.equal(initialDash);
     });
-    cy.get(".knob-indicator").should(($indicator) => {
+    cy.get(".editor-strip .knob-indicator").first().should(($indicator) => {
       expect($indicator.attr("style")).not.to.equal(initialTransform);
     });
   });
 
   it("keeps the indicator pivot at the visual center", () => {
-    cy.get(".knob").eq(0).should(($knob) => {
+    // Scoped to the editor: the top bar's volume knobs are `.knob`s too.
+    cy.get(".editor-strip .knob").eq(0).should(($knob) => {
       const knob = $knob[0];
       const indicator = knob.querySelector(".knob-indicator");
       const style = getComputedStyle(indicator);
@@ -65,7 +66,7 @@ describe("block editor", () => {
 
   it("updates visual feedback for a knob on a second block type", () => {
     cy.selectBlock(0, 1); // Delay, with a 20–1000 ms range
-    cy.get(".editor-name").should("contain", "Delay");
+    cy.get(".editor-strip .strip-name").should("contain", "Delay");
 
     const knob = () => cy.get(".knob-unit").eq(0);
     let initialValue;
@@ -127,24 +128,28 @@ describe("block editor", () => {
     cy.get(".knob-unit").eq(0).find(".knob")
       .trigger("pointerup", { pointerId: 1 });
 
-    cy.get(".side-btn").contains("Reset").click();
+    cy.get(".editor-strip").contains("button", "Reset").click();
 
     cy.get(".seg.on").should("contain", "Crunch");
     cy.get(".knob-unit").eq(0).find(".knob-value").should("have.text", "5.00");
   });
 
   it("toggles bypass from the editor header", () => {
-    cy.get(".side-btn").contains("Bypass").click();
+    // The Amp faceplate's bypass control is the ON/OFF pill.
+    cy.get(".block-identity .pill").should("have.text", "ON").click();
 
-    cy.get(".editor-bypass").should("contain", "bypassed");
-    cy.get(".side-btn").contains("Bypassed").should("exist");
+    cy.get(".block-identity .pill").should("have.text", "OFF").and("have.class", "off");
     cy.get('.block-card[data-row="0"]').eq(0).should("have.class", "bypass");
+
+    cy.get(".block-identity .pill").click();
+    cy.get(".block-identity .pill").should("have.text", "ON");
+    cy.get('.block-card[data-row="0"]').eq(0).should("not.have.class", "bypass");
   });
 
   it("renders a choice with more than five options as a select", () => {
     cy.selectBlock(1, 1); // Voices in Channel 2
 
-    cy.get(".editor-name").should("contain", "Voices");
+    cy.get(".editor-strip .strip-name").should("contain", "Voices");
     cy.get(".select").should("have.length", 1);
     cy.get(".select option").should("have.length", 6);
 
