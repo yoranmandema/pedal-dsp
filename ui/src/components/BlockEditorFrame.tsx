@@ -63,6 +63,26 @@ const nameStyle: JSX.CSSProperties = {
   maxWidth: "12ch",
 };
 
+/** Inline styles for the Reset / bypass group on the right of the identity row. */
+const actionsStyle: JSX.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+};
+
+/** Inline styles for a footer action button (Reset). Mockup: 11 px, radius 4,
+ *  1 px border, px 8 py 4. */
+const frameBtnStyle: JSX.CSSProperties = {
+  fontSize: "11px",
+  lineHeight: "1.2",
+  padding: "4px 8px",
+  borderRadius: "4px",
+  border: "1px solid var(--block-line-soft, #3a3d47)",
+  background: "transparent",
+  color: "var(--block-text, inherit)",
+  cursor: "pointer",
+};
+
 /** Inline styles for the bypass pill. */
 const pillStyle: JSX.CSSProperties = {
   fontWeight: 700,
@@ -118,6 +138,11 @@ export function BlockEditorFrame({
     void setBypass(channel, block.id, next);
   };
 
+  /** Put every parameter back to its default (the footer's Reset). */
+  const resetAll = () => {
+    for (const p of params) onChange(channel, block.id, p.id, p.default);
+  };
+
   /** Render a single param control. */
   const renderParam = (param: ParamSpec) => {
     const paramValue = value[param.id] ?? param.default;
@@ -132,9 +157,10 @@ export function BlockEditorFrame({
       control = children({ param, value: paramValue, onChange: handleParamChange });
     }
 
-    // Wrap in knob-unit div for grid cell layout.
+    // Wrap in a grid cell. Not `.knob-unit`: the Knob inside already carries
+    // that class, and a choice control is not a knob.
     return (
-      <div class="knob-unit" style={knobUnit}>
+      <div class="param-cell" style={knobUnit}>
         {control}
       </div>
     );
@@ -156,6 +182,15 @@ export function BlockEditorFrame({
         <span class="block-name" style={nameStyle} title={block.name}>
           {shortName(block.name)}
         </span>
+        <div class="block-actions" style={actionsStyle}>
+        <button
+          class="frame-btn"
+          style={frameBtnStyle}
+          onClick={resetAll}
+          title="Reset every parameter to its default"
+        >
+          Reset
+        </button>
         <button
           class={`pill rounded-xs px-2 py-1 text-2xs font-bold ${bypassed ? "off" : "on"}`}
           style={{
@@ -168,6 +203,7 @@ export function BlockEditorFrame({
         >
           {bypassed ? "OFF" : "ON"}
         </button>
+        </div>
       </div>
 
       {/* Artwork layer: absolute positioned, behind controls */}
