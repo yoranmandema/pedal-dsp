@@ -17,15 +17,18 @@ function ContextMenu({ routing, onClose }: ContextMenuProps) {
   const gainRef = useRef<HTMLInputElement>(null);
 
   const gainDisplay = (v: number): string =>
-    v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1);
+    v >= 0 ? `+${v.toFixed(1)}` : `−${Math.abs(v).toFixed(1)}`;
 
   const handleGainApply = useCallback(
     (ev: Event) => {
       ev.stopPropagation();
-      const raw = (ev.target as HTMLInputElement)?.value.trim();
+      const target = ev.target as HTMLInputElement | HTMLRangeElement;
+      const raw = target.value.trim();
       const val = parseFloat(raw);
       if (!Number.isNaN(val)) {
-        setGain(routing.id, val);
+        // Clamp to the motor-controlled range: −24 dB through +12 dB.
+        const clamped = Math.min(12, Math.max(-24, val));
+        setGain(routing.id, clamped);
       }
       onClose();
     },
@@ -35,10 +38,13 @@ function ContextMenu({ routing, onClose }: ContextMenuProps) {
   const handleGainKeyDown = useCallback(
     (ev: KeyboardEvent) => {
       if (ev.key === "Enter") {
-        const raw = (ev.target as HTMLInputElement).value.trim();
+        const target = ev.target as HTMLInputElement | HTMLRangeElement;
+        const raw = target.value.trim();
         const val = parseFloat(raw);
         if (!Number.isNaN(val)) {
-          setGain(routing.id, val);
+          // Clamp to the motor-controlled range: −24 dB through +12 dB.
+          const clamped = Math.min(12, Math.max(-24, val));
+          setGain(routing.id, clamped);
         }
         onClose();
       }
@@ -83,12 +89,20 @@ function ContextMenu({ routing, onClose }: ContextMenuProps) {
           onKeyDown={handleGainKeyDown}
         />
         <span className="text-[#606068]">dB</span>
-        <button
-          className="ml-auto rounded px-1.5 py-0.5 hover:bg-[#1a1a1f]"
-          onClick={handleGainApply}
-        >
-          ✓
-        </button>
+        <input
+          id="gain-slider"
+          ref={gainRef}
+          type="range"
+          min="-24"
+          max="12"
+          step="0.1"
+          value={gainDisplay(routing.gain)}
+          className="mr-5 h-9 w-16 accent-[#e8a33d]"
+          aria-label="Gain in dB"
+          tabIndex={0}
+          onKeyDown={handleGainKeyDown}
+        />
+        <span className="text-[#606068]">✓</span>
       </div>
 
       <div className="h-px bg-[#1a1a1f]" />

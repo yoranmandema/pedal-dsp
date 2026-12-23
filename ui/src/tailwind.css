@@ -238,6 +238,9 @@
 .wire-hovered {
   stroke-width: 3px;
 }
+.wire[style*="opacity:.35"] {
+  stroke: var(--color-wire-dim) !important;
+}
 
 /* The lit amber key: active slot, selected segment, primary button. */
 @utility amber-key {
